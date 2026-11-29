@@ -12,7 +12,6 @@ namespace public {
     anime         Anime[]
     tableSettings TableSettings[]
 
-    @@index([email], map: "User_email_idx")
     @@index([email], map: "User_email_key", unique: true)
     @@index([username], map: "User_username_key", unique: true)
   }
