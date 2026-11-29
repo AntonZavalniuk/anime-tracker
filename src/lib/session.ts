@@ -22,7 +22,8 @@ export const encrypt = async (payload: SessionPayload): Promise<string> => {
   return new SignJWT({ userId: payload.userId, expiresAt: payload.expiresAt })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("7d")
+    // Same lifetime as the cookie, so the token never expires before it
+    .setExpirationTime(payload.expiresAt)
     .sign(getSecretKey());
 };
 

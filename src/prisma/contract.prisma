@@ -32,7 +32,7 @@ namespace public {
     user          User                 @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "Anime_userId_fkey")
 
     @@index([title], map: "Anime_title_idx")
-    @@index([title], map: "Anime_title_key", unique: true)
+    @@index([userId, title, season], map: "Anime_userId_title_season_key", unique: true)
     @@index([userId], map: "Anime_userId_idx")
   }
 

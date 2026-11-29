@@ -3,6 +3,7 @@
 import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useEffect, useRef } from "react";
+import { isTypingTarget } from "@/lib/dom";
 
 interface SearchFieldProps {
   value: string;
@@ -14,10 +15,13 @@ export const SearchField = ({ value, onChange }: SearchFieldProps) => {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        (e.key === "/" || (e.key === "k" && (e.metaKey || e.ctrlKey))) &&
-        document.activeElement !== inputRef.current
-      ) {
+      if (document.activeElement === inputRef.current) return;
+
+      const isCommandK = e.key === "k" && (e.metaKey || e.ctrlKey);
+      // Plain "/" must keep working while typing in other fields (e.g. URLs)
+      const isSlash = e.key === "/" && !isTypingTarget(e.target);
+
+      if (isCommandK || isSlash) {
         e.preventDefault();
         inputRef.current?.focus();
       }

@@ -17,6 +17,7 @@ import {
 import { exportAnimeList, importAnimeList } from "@/actions/anime";
 import type { AnimeStatus, ImportAnimeInput } from "@/actions/anime";
 import { useAnime } from "@/context/anime-context";
+import { unwrapActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
 
 type ExportImportDialogProps = {
@@ -223,7 +224,9 @@ export const ExportImportDialog = ({
         throw new Error("No valid items found in the file.");
       }
 
-      const res = await importAnimeList(items, duplicateMode);
+      const res = await unwrapActionResult(
+        importAnimeList(items, duplicateMode),
+      );
       await refreshList();
 
       setStatusMessage({
