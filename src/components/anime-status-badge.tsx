@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
-import type { AnimeStatus } from "@/actions/anime";
+import type { AnimeStatus } from "@/types/anime";
+import { ANIME_STATUS_CONFIG } from "@/constants/anime";
 
 type AnimeStatusBadgeProps = {
   status: AnimeStatus;
@@ -7,36 +8,12 @@ type AnimeStatusBadgeProps = {
   className?: string;
 };
 
-const STATUS_CONFIG: Record<
-  AnimeStatus,
-  { label: string; dotClass: string; badgeClass: string }
-> = {
-  AIRING: {
-    label: "Airing",
-    dotClass: "bg-emerald-500",
-    badgeClass:
-      "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
-  },
-  COMPLETED: {
-    label: "Completed",
-    dotClass: "bg-blue-500",
-    badgeClass:
-      "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20",
-  },
-  UPCOMING: {
-    label: "Upcoming",
-    dotClass: "bg-amber-500",
-    badgeClass:
-      "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
-  },
-};
-
 export const AnimeStatusBadge = ({
   status,
   variant = "badge",
   className,
 }: AnimeStatusBadgeProps) => {
-  const config = STATUS_CONFIG[status] ?? STATUS_CONFIG.AIRING;
+  const config = ANIME_STATUS_CONFIG[status] ?? ANIME_STATUS_CONFIG.AIRING;
 
   if (variant === "card") {
     return (

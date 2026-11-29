@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { getAnimeBatch } from "@/data/anime";
-import type { AnimeStatus } from "@/actions/anime";
+import type { AnimeStatus } from "@/types/anime";
 import { errorResponse, getApiUserId, unauthorized } from "@/lib/api-route";
 
 /** GET /api/anime?offset=0&limit=25&status=AIRING&q=naruto */

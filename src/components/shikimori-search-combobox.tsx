@@ -5,6 +5,8 @@ import { Combobox } from "@base-ui/react/combobox";
 import { Loader2, Search } from "lucide-react";
 import { searchShikimoriAnime, type ShikimoriSearchResult } from "@/actions/shikimori";
 import { cn } from "@/lib/utils";
+import { unwrapActionResult } from "@/lib/action-result";
+import { getErrorMessage } from "@/lib/errors";
 
 type ShikimoriSearchComboboxProps = {
   onSelect: (result: ShikimoriSearchResult) => void;
@@ -40,7 +42,7 @@ export const ShikimoriSearchCombobox = ({
     let isSubscribed = true;
     setIsLoading(true);
 
-    searchShikimoriAnime(trimmed)
+    unwrapActionResult(searchShikimoriAnime(trimmed))
       .then((res) => {
         if (!isSubscribed) return;
         setResults(res);
@@ -50,7 +52,7 @@ export const ShikimoriSearchCombobox = ({
         if (!isSubscribed) return;
         setResults([]);
         setErrorMessage(
-          err instanceof Error ? err.message : "Shikimori search failed.",
+          getErrorMessage(err, "Shikimori search failed."),
         );
       })
       .finally(() => {

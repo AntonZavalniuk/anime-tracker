@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { ExpectedError } from "@/lib/action-result";
 
-export const ANIME_STATUSES = ["AIRING", "COMPLETED", "UPCOMING"] as const;
-export const VIEW_MODES = ["TABLE", "GRID"] as const;
+import { ANIME_STATUSES, VIEW_MODES } from "@/constants/anime";
 
 const MAX_TITLE_LENGTH = 300;
 const MAX_URL_LENGTH = 2048;
@@ -21,6 +20,17 @@ const optionalText = (max: number) =>
     .nullish()
     .transform((value) => value || null);
 
+const isHttpUrl = (value: string) => {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "https:" || protocol === "http:";
+  } catch {
+    return false;
+  }
+};
+
+const POSTER_URL_MESSAGE = "Poster URL must be a valid http(s) link";
+
 /** Only http(s) URLs are accepted so a poster can never be e.g. `javascript:`. */
 const PosterUrlSchema = z
   .string()
@@ -28,18 +38,9 @@ const PosterUrlSchema = z
   .max(MAX_URL_LENGTH)
   .nullish()
   .transform((value) => value || null)
-  .refine(
-    (value) => {
-      if (value === null) return true;
-      try {
-        const { protocol } = new URL(value);
-        return protocol === "https:" || protocol === "http:";
-      } catch {
-        return false;
-      }
-    },
-    { message: "Poster URL must be a valid http(s) link" },
-  );
+  .refine((value) => value === null || isHttpUrl(value), {
+    message: POSTER_URL_MESSAGE,
+  });
 
 export const AnimeInputSchema = z.object({
   id: z.cuid2().optional(),
@@ -66,6 +67,52 @@ export const AnimeInputSchema = z.object({
     .max(MAX_EPISODES),
   status: AnimeStatusSchema,
 });
+
+/**
+ * The add/edit form. Number inputs use `valueAsNumber`, so an empty field
+ * arrives as NaN and gets a readable message. Watched episodes may exceed the
+ * total on purpose (totals are often unknown for airing shows).
+ */
+const formNumber = (
+  label: string,
+  min: number,
+  max: number,
+  { integer = true }: { integer?: boolean } = {},
+) =>
+  z
+    .number({ error: `${label} is required` })
+    .refine(Number.isFinite, { message: `${label} is required` })
+    .refine((value) => !integer || Number.isInteger(value), {
+      message: `${label} must be a whole number`,
+    })
+    .min(min, { message: `${label} must be at least ${min}` })
+    .max(max, { message: `${label} is too large` });
+
+export const AnimeFormSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, { message: "Title is required" })
+    .max(MAX_TITLE_LENGTH, { message: "Title is too long" }),
+  originalTitle: z.string().trim().max(MAX_TITLE_LENGTH),
+  posterUrl: z
+    .string()
+    .trim()
+    .max(MAX_URL_LENGTH)
+    .refine((value) => !value || isHttpUrl(value), {
+      message: POSTER_URL_MESSAGE,
+    }),
+  // Season is stored as a float (e.g. 2.5 for specials between seasons)
+  season: formNumber("Season", 1, MAX_SEASON, { integer: false }),
+  episode: formNumber("Watched episodes", 0, MAX_EPISODES),
+  episodes: formNumber("Total episodes", 0, MAX_EPISODES),
+  status: AnimeStatusSchema,
+});
+
+export type AnimeFormValues = z.infer<typeof AnimeFormSchema>;
+
+/** Anime fields without the client-generated id (used for updates) */
+export const AnimeFieldsSchema = AnimeInputSchema.omit({ id: true });
 
 export const AnimeIdSchema = z.string().min(1).max(64);
 

@@ -6,26 +6,19 @@ import {
   Plus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ViewMode } from "@/actions/table-settings";
-import type { StatusFilter } from "@/context/anime-context";
+import type { AnimeCounts, StatusFilter, ViewMode } from "@/types/anime";
+import { STATUS_FILTER_TABS } from "@/constants/anime";
 
 type FiltersProps = {
   status: StatusFilter;
   onStatusChange: (status: StatusFilter) => void;
-  statusCounts: Record<StatusFilter, number>;
+  statusCounts: AnimeCounts;
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
   onOpenAdd: () => void;
   onOpenExportImport: () => void;
   onOpenTableSettings: () => void;
 };
-
-const STATUS_TABS: { value: StatusFilter; label: string }[] = [
-  { value: "ALL", label: "All" },
-  { value: "AIRING", label: "Airing" },
-  { value: "COMPLETED", label: "Completed" },
-  { value: "UPCOMING", label: "Upcoming" },
-];
 
 export const Filters = ({
   status,
@@ -41,7 +34,7 @@ export const Filters = ({
     <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
       {/* Status Filter Tabs (Scrollable on mobile) */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0 scrollbar-none">
-        {STATUS_TABS.map((tab) => (
+        {STATUS_FILTER_TABS.map((tab) => (
           <button
             key={tab.value}
             type="button"

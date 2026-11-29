@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import {
   useAnimeActions,
@@ -10,12 +10,23 @@ import {
 import { AnimeNotFound } from "@/components/anime-not-found";
 import { AnimeGrid } from "@/components/anime-grid";
 import { AnimeList } from "@/components/anime-list";
+import { AnimeDialog } from "@/components/anime-dialog";
+import { AnimeDeleteDialog } from "@/components/anime-delete-dialog";
+import type { FilterableAnime } from "@/types/anime";
 
 export const AnimeView = () => {
   const { animeList, hasMore, isLoading, isLoadingMore } = useAnimeList();
   const { viewMode, showOriginalTitle, showPosterInTableRow } =
     useTableSettings();
   const { loadMore } = useAnimeActions();
+
+  // One pair of edit/delete dialogs shared by the table and grid views
+  const [editingAnime, setEditingAnime] = useState<FilterableAnime | null>(
+    null,
+  );
+  const [deletingAnime, setDeletingAnime] = useState<FilterableAnime | null>(
+    null,
+  );
 
   const sentinelRef = useRef<HTMLDivElement>(null);
 
@@ -56,12 +67,16 @@ export const AnimeView = () => {
         <AnimeGrid
           animeList={animeList}
           showOriginalTitle={showOriginalTitle}
+          onEdit={setEditingAnime}
+          onDelete={setDeletingAnime}
         />
       ) : (
         <AnimeList
           animeList={animeList}
           showOriginalTitle={showOriginalTitle}
           showPosterInTableRow={showPosterInTableRow}
+          onEdit={setEditingAnime}
+          onDelete={setDeletingAnime}
         />
       )}
 
@@ -73,6 +88,17 @@ export const AnimeView = () => {
           <Loader2 className="h-6 w-6 animate-spin text-indigo-500" />
         </div>
       )}
+
+      <AnimeDialog
+        isOpen={Boolean(editingAnime)}
+        onClose={() => setEditingAnime(null)}
+        anime={editingAnime}
+      />
+      <AnimeDeleteDialog
+        isOpen={Boolean(deletingAnime)}
+        onClose={() => setDeletingAnime(null)}
+        anime={deletingAnime}
+      />
     </div>
   );
 };
