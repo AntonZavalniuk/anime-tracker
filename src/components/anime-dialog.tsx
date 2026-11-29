@@ -1,22 +1,39 @@
 "use client";
 
 import { useState } from "react";
+import {
+  useForm,
+  useWatch,
+  type FieldPath,
+  type PathValue,
+} from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  X,
+  Loader2,
+  Sparkles,
+  Film,
+  Search,
+  Image as ImageIcon,
+} from "lucide-react";
 import { AppDialog } from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { X, Loader2, Sparkles, Film, Search, Image as ImageIcon } from "lucide-react";
 import { useAnimeActions } from "@/context/anime-context";
-import type {
-  AnimeStatus,
-  FilterableAnime,
-  UpdateAnimeInput,
-} from "@/types/anime";
+import type { FilterableAnime, UpdateAnimeInput } from "@/types/anime";
 import {
   findShikimoriPosterMatch,
   type ShikimoriSearchResult,
 } from "@/actions/shikimori";
 import { ShikimoriSearchCombobox } from "@/components/shikimori-search-combobox";
 import { toast } from "@/lib/toast";
+import { unwrapActionResult } from "@/lib/action-result";
+import { getErrorMessage } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 import { ANIME_STATUS_OPTIONS } from "@/constants/anime";
+import {
+  AnimeFormSchema,
+  type AnimeFormValues,
+} from "@/validation-schemas/anime";
 
 type AnimeDialogProps = {
   isOpen: boolean;
@@ -29,30 +46,72 @@ type AnimeDialogFormProps = {
   onClose: () => void;
 };
 
+const INPUT_CLASS =
+  "w-full rounded-xl border border-border/60 bg-background/50 px-3.5 py-2 text-sm text-foreground transition-all outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 aria-invalid:border-destructive/60";
+
+const LABEL_CLASS = "text-xs font-medium text-muted-foreground";
+
+const FieldError = ({ message }: { message?: string }) =>
+  message ? (
+    <p className="text-[11px] font-medium text-destructive">{message}</p>
+  ) : null;
+
+const toFormValues = (anime?: FilterableAnime | null): AnimeFormValues => ({
+  title: anime?.title ?? "",
+  originalTitle: anime?.originalTitle ?? "",
+  posterUrl: anime?.posterUrl ?? "",
+  season: anime?.season || 1,
+  episode: anime?.episode || 0,
+  episodes: anime?.episodes ?? 12,
+  status: anime?.status ?? "AIRING",
+});
+
+const toInput = (values: AnimeFormValues): UpdateAnimeInput => ({
+  title: values.title,
+  originalTitle: values.originalTitle || null,
+  posterUrl: values.posterUrl || null,
+  season: values.season,
+  episode: values.episode,
+  episodes: values.episodes,
+  status: values.status,
+});
+
 const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
   const { addAnime, updateAnime } = useAnimeActions();
   const isEditing = Boolean(anime);
 
-  const [title, setTitle] = useState(anime?.title ?? "");
-  const [originalTitle, setOriginalTitle] = useState(
-    anime?.originalTitle ?? "",
-  );
-  const [posterUrl, setPosterUrl] = useState(anime?.posterUrl ?? "");
-  const [season, setSeason] = useState(anime?.season || 1);
-  const [episode, setEpisode] = useState(anime?.episode || 0);
-  const [episodes, setEpisodes] = useState(anime?.episodes || 12);
-  const [status, setStatus] = useState<AnimeStatus>(anime?.status ?? "AIRING");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    getValues,
+    control,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<AnimeFormValues>({
+    resolver: zodResolver(AnimeFormSchema),
+    defaultValues: toFormValues(anime),
+  });
+
   const [showShikimoriSearch, setShowShikimoriSearch] = useState(false);
   const [isFindingPoster, setIsFindingPoster] = useState(false);
 
+  const [title, posterUrl, status] = useWatch({
+    control,
+    name: ["title", "posterUrl", "status"],
+  });
+
+  const setField = <K extends FieldPath<AnimeFormValues>>(
+    name: K,
+    value: PathValue<AnimeFormValues, K>,
+  ) => setValue(name, value, { shouldDirty: true, shouldValidate: true });
+
   const handleShikimoriSelect = (result: ShikimoriSearchResult) => {
-    setTitle(result.title);
-    setOriginalTitle(result.originalTitle);
-    if (result.posterUrl) setPosterUrl(result.posterUrl);
-    setSeason(result.seasonOrdinal);
-    if (result.episodes > 0) setEpisodes(result.episodes);
+    setField("title", result.title);
+    setField("originalTitle", result.originalTitle);
+    if (result.posterUrl) setField("posterUrl", result.posterUrl);
+    setField("season", result.seasonOrdinal);
+    if (result.episodes > 0) setField("episodes", result.episodes);
     setShowShikimoriSearch(false);
   };
 
@@ -61,10 +120,13 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
 
     setIsFindingPoster(true);
     try {
+      const season = getValues("season");
       const match = await toast.promise(
-        findShikimoriPosterMatch(
-          title.trim(),
-          Math.max(1, Number(season) || 1),
+        unwrapActionResult(
+          findShikimoriPosterMatch(
+            title.trim(),
+            Number.isFinite(season) ? Math.max(1, season) : 1,
+          ),
         ),
         {
           loading: "Searching poster on Shikimori...",
@@ -72,12 +134,11 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
             m?.posterUrl
               ? `Matched "${m.title}" on Shikimori.`
               : "Couldn't find this anime on Shikimori.",
-          error: (err) =>
-            err instanceof Error ? err.message : "Shikimori search failed.",
+          error: (err) => getErrorMessage(err, "Shikimori search failed."),
         },
       );
       if (match?.posterUrl) {
-        setPosterUrl(match.posterUrl);
+        setField("posterUrl", match.posterUrl);
       }
     } catch {
       // Handled by toast.promise
@@ -86,55 +147,36 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) {
-      setError("Title is required");
-      return;
-    }
-
-    setIsSubmitting(true);
-    setError("");
-
+  const onSubmit = handleSubmit(async (values) => {
     try {
-      const payload: UpdateAnimeInput = {
-        title: title.trim(),
-        originalTitle: originalTitle.trim() || null,
-        posterUrl: posterUrl.trim() || null,
-        season: Math.max(1, Number(season) || 1),
-        episode: Math.max(0, Number(episode) || 0),
-        episodes: Math.max(0, Number(episodes) || 0),
-        status,
-      };
-
+      const input = toInput(values);
       if (isEditing && anime) {
-        await updateAnime(anime.id, payload);
+        await updateAnime(anime.id, input);
       } else {
-        await addAnime(payload);
+        await addAnime(input);
       }
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "An error occurred");
-    } finally {
-      setIsSubmitting(false);
+      // Keep the dialog open with the user's input
+      setError("root", { message: getErrorMessage(err, "An error occurred") });
     }
-  };
+  });
 
   return (
-    <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-      {error && (
-        <div className="rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2 text-xs font-medium text-destructive">
-          {error}
+    <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
+      {errors.root?.message && (
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2 text-xs font-medium text-destructive"
+        >
+          {errors.root.message}
         </div>
       )}
 
       {/* Title */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <label
-            htmlFor="anime-title"
-            className="text-xs font-medium text-muted-foreground"
-          >
+          <label htmlFor="anime-title" className={LABEL_CLASS}>
             Title <span className="text-destructive">*</span>
           </label>
           {!isEditing && (
@@ -158,31 +200,29 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
           <input
             id="anime-title"
             type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. Безупречный мир / Perfect World"
-            className="w-full rounded-xl border border-border/60 bg-background/50 px-3.5 py-2 text-sm text-foreground transition-all outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
-            required
+            aria-invalid={Boolean(errors.title)}
+            className={INPUT_CLASS}
+            {...register("title")}
           />
         )}
+        <FieldError message={errors.title?.message} />
       </div>
 
       {/* Original Title */}
       <div className="space-y-1.5">
-        <label
-          htmlFor="anime-original-title"
-          className="text-xs font-medium text-muted-foreground"
-        >
+        <label htmlFor="anime-original-title" className={LABEL_CLASS}>
           Original Title
         </label>
         <input
           id="anime-original-title"
           type="text"
-          value={originalTitle}
-          onChange={(e) => setOriginalTitle(e.target.value)}
           placeholder="e.g. 完美世界 / Wanmei Shijie"
-          className="w-full rounded-xl border border-border/60 bg-background/50 px-3.5 py-2 text-sm text-foreground transition-all outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+          aria-invalid={Boolean(errors.originalTitle)}
+          className={INPUT_CLASS}
+          {...register("originalTitle")}
         />
+        <FieldError message={errors.originalTitle?.message} />
       </div>
 
       {/* Poster Image */}
@@ -190,7 +230,7 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
         <div className="flex items-center justify-between">
           <label
             htmlFor="anime-poster-url"
-            className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+            className={cn(LABEL_CLASS, "flex items-center gap-1.5")}
           >
             <ImageIcon className="h-3.5 w-3.5" />
             Poster Image
@@ -216,23 +256,25 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
           <input
             id="anime-poster-url"
             type="url"
-            value={posterUrl}
-            onChange={(e) => setPosterUrl(e.target.value)}
             placeholder="https://example.com/poster.jpg"
-            className="w-full rounded-xl border border-border/60 bg-background/50 px-3.5 py-2 pr-8 text-sm text-foreground transition-all outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+            aria-invalid={Boolean(errors.posterUrl)}
+            className={cn(INPUT_CLASS, "pr-8")}
+            {...register("posterUrl")}
           />
           {posterUrl && (
             <button
               type="button"
-              onClick={() => setPosterUrl("")}
+              onClick={() => setField("posterUrl", "")}
+              aria-label="Clear poster URL"
               className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
+        <FieldError message={errors.posterUrl?.message} />
 
-        {posterUrl.trim() && (
+        {posterUrl.trim() && !errors.posterUrl && (
           <div className="flex items-center gap-3 rounded-xl border border-border/60 bg-background/30 p-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -261,65 +303,60 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
       {/* Season, Episode, Episodes */}
       <div className="grid grid-cols-3 gap-3">
         <div className="space-y-1.5">
-          <label
-            htmlFor="anime-season"
-            className="text-xs font-medium text-muted-foreground"
-          >
+          <label htmlFor="anime-season" className={LABEL_CLASS}>
             Season
           </label>
           <input
             id="anime-season"
             type="number"
             min="1"
-            value={season}
-            onChange={(e) => setSeason(Number(e.target.value))}
-            className="w-full rounded-xl border border-border/60 bg-background/50 px-3.5 py-2 text-sm text-foreground transition-all outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+            step="any"
+            aria-invalid={Boolean(errors.season)}
+            className={INPUT_CLASS}
+            {...register("season", { valueAsNumber: true })}
           />
+          <FieldError message={errors.season?.message} />
         </div>
 
         <div className="space-y-1.5">
-          <label
-            htmlFor="anime-episode"
-            className="text-xs font-medium text-muted-foreground"
-          >
+          <label htmlFor="anime-episode" className={LABEL_CLASS}>
             Watched Ep
           </label>
           <input
             id="anime-episode"
             type="number"
             min="0"
-            value={episode}
-            onChange={(e) => setEpisode(Number(e.target.value))}
-            className="w-full rounded-xl border border-border/60 bg-background/50 px-3.5 py-2 text-sm text-foreground transition-all outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+            aria-invalid={Boolean(errors.episode)}
+            className={INPUT_CLASS}
+            {...register("episode", { valueAsNumber: true })}
           />
+          <FieldError message={errors.episode?.message} />
         </div>
 
         <div className="space-y-1.5">
-          <label
-            htmlFor="anime-episodes"
-            className="text-xs font-medium text-muted-foreground"
-          >
+          <label htmlFor="anime-episodes" className={LABEL_CLASS}>
             Total Eps
           </label>
           <input
             id="anime-episodes"
             type="number"
             min="0"
-            value={episodes}
-            onChange={(e) => setEpisodes(Number(e.target.value))}
-            className="w-full rounded-xl border border-border/60 bg-background/50 px-3.5 py-2 text-sm text-foreground transition-all outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+            aria-invalid={Boolean(errors.episodes)}
+            className={INPUT_CLASS}
+            {...register("episodes", { valueAsNumber: true })}
           />
+          <FieldError message={errors.episodes?.message} />
         </div>
       </div>
 
       {/* Status Tabs */}
       <div className="space-y-1.5">
-        <p className="text-xs font-medium text-muted-foreground">Status</p>
+        <p className={LABEL_CLASS}>Status</p>
         <SegmentedControl
           aria-label="Status"
           options={ANIME_STATUS_OPTIONS}
           value={status}
-          onChange={setStatus}
+          onChange={(value) => setField("status", value)}
         />
       </div>
 
@@ -362,7 +399,6 @@ export const AnimeDialog = ({ isOpen, onClose, anime }: AnimeDialogProps) => {
       title={isEditing ? "Edit Anime" : "Add New Anime"}
       titleClassName="text-lg"
     >
-
       <AnimeDialogForm
         key={anime?.id ?? "new"}
         anime={anime}
