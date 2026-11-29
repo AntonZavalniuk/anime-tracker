@@ -1,74 +1,24 @@
-import { toast as sonnerToast, type ExternalToast } from "sonner";
+import { toast as sonnerToast } from "sonner";
 
-type ToastMessage = string | React.ReactNode;
+type SonnerToast = typeof sonnerToast;
+type PromiseOptions<T> = NonNullable<
+  Parameters<typeof sonnerToast.promise<T>>[1]
+>;
 
-export type PromiseData<ToastData = unknown> = Omit<
-  ExternalToast,
-  "description"
-> & {
-  loading?: ToastMessage;
-  success?: ToastMessage | ((data: ToastData) => ToastMessage);
-  error?: ToastMessage | ((error: unknown) => ToastMessage);
-  description?: ToastMessage | ((data: unknown) => ToastMessage);
-  finally?: () => void | Promise<void>;
+/** Like `toast.promise`, but returns the original promise so callers can await it. */
+const promise = <T>(value: Promise<T>, options?: PromiseOptions<T>) => {
+  sonnerToast.promise(value, options);
+  return value;
 };
 
-export const toast = Object.assign(
-  (message: ToastMessage, data?: ExternalToast) => sonnerToast(message, data),
-  {
-    success: (
-      message: ToastMessage,
-      descriptionOrData?: string | ExternalToast,
-    ) => {
-      const data: ExternalToast =
-        typeof descriptionOrData === "string"
-          ? { description: descriptionOrData }
-          : (descriptionOrData ?? {});
-      return sonnerToast.success(message, data);
-    },
-    error: (
-      message: ToastMessage,
-      descriptionOrData?: string | ExternalToast,
-    ) => {
-      const data: ExternalToast =
-        typeof descriptionOrData === "string"
-          ? { description: descriptionOrData }
-          : (descriptionOrData ?? {});
-      return sonnerToast.error(message, data);
-    },
-    info: (
-      message: ToastMessage,
-      descriptionOrData?: string | ExternalToast,
-    ) => {
-      const data: ExternalToast =
-        typeof descriptionOrData === "string"
-          ? { description: descriptionOrData }
-          : (descriptionOrData ?? {});
-      return sonnerToast.info(message, data);
-    },
-    warning: (
-      message: ToastMessage,
-      descriptionOrData?: string | ExternalToast,
-    ) => {
-      const data: ExternalToast =
-        typeof descriptionOrData === "string"
-          ? { description: descriptionOrData }
-          : (descriptionOrData ?? {});
-      return sonnerToast.warning(message, data);
-    },
-    loading: (message: ToastMessage, data?: ExternalToast) =>
-      sonnerToast.loading(message, data),
-    promise: <T>(
-      promise: Promise<T> | (() => Promise<T>),
-      data?: PromiseData<T>,
-    ): Promise<T> => {
-      const p = typeof promise === "function" ? promise() : promise;
-      sonnerToast.promise(p, data as Parameters<typeof sonnerToast.promise>[1]);
-      return p;
-    },
-    dismiss: sonnerToast.dismiss,
-    custom: sonnerToast.custom,
-  },
-);
-
-export type { ExternalToast };
+/**
+ * Sonner's `toast`, except `toast.promise` returns the original promise so
+ * callers can `await` the result (and catch its error) while the toast
+ * shows loading / success / error states.
+ */
+export const toast: Omit<SonnerToast, "promise"> & { promise: typeof promise } =
+  Object.assign(
+    (...args: Parameters<SonnerToast>) => sonnerToast(...args),
+    sonnerToast,
+    { promise },
+  );

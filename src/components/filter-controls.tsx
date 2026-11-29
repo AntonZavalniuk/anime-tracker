@@ -11,10 +11,6 @@ import {
   useAnimeFilter,
   useTableSettings,
 } from "@/context/anime-context";
-import type { StatusFilter } from "@/context/anime-context";
-import type { FilterableAnime } from "@/actions/anime";
-
-export type { StatusFilter, FilterableAnime };
 
 const SEARCH_DEBOUNCE_MS = 300;
 

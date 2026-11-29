@@ -1,6 +1,5 @@
 "use server";
 
-import { cache } from "react";
 import { createId } from "@paralleldrive/cuid2";
 import { Temporal } from "temporal-polyfill";
 
@@ -94,18 +93,6 @@ export type ImportAnimeInput = {
   episodes?: number;
   status?: AnimeStatus;
 };
-
-export const getMyAnimeList = cache(async () => {
-  const { userId } = await verifySession();
-
-  const anime = await db.orm.public.Anime.where({ userId })
-    .orderBy((m) => m.title.asc())
-    .all();
-
-  return anime;
-});
-
-export type Anime = Awaited<ReturnType<typeof getMyAnimeList>>[number];
 
 export const addNewAnime = async (
   data: UpdateAnimeInput,
