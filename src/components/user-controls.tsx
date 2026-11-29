@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import Link from "next/link";
-import { Settings, LogOut, User } from "lucide-react";
+import { Settings, LogOut, User, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { logout } from "@/actions/auth";
 import { NAVIGATION_LINKS } from "@/constants";
@@ -53,8 +53,13 @@ export const UserControls = ({ user }: UserControlsProps) => {
         disabled={isPending}
         className="relative h-9 w-9 rounded-xl border border-border/50 bg-background/40 transition-all hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-500"
         title="Log out"
+        aria-label="Log out"
       >
-        <LogOut className="h-4 w-4" />
+        {isPending ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <LogOut className="h-4 w-4" />
+        )}
       </Button>
     </>
   );
