@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // Memoizes components and hooks automatically (babel-plugin-react-compiler)
+  reactCompiler: true,
   experimental: {
     agentUpgrade: "security",
   },
