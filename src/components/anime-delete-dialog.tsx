@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { Dialog, DialogFrame } from "@/components/ui/dialog";
 import { AlertTriangle, Loader2 } from "lucide-react";
@@ -64,23 +65,25 @@ export const AnimeDeleteDialog = ({
       </p>
 
       <div className="mt-6 flex items-center justify-end gap-2">
-        <button
+        <Button
           type="button"
           onClick={onClose}
           disabled={isDeleting}
-          className="rounded-xl border border-border/60 px-4 py-2 text-xs font-medium text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
+          variant="subtle"
+          size="dialog"
         >
           Cancel
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           onClick={handleDelete}
           disabled={isDeleting}
-          className="flex items-center gap-1.5 rounded-xl bg-destructive px-4 py-2 text-xs font-semibold text-white shadow-md transition-all hover:bg-destructive/90 active:scale-95 disabled:opacity-60"
+          variant="danger"
+          size="dialog"
         >
           {isDeleting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           Delete
-        </button>
+        </Button>
       </div>
     </DialogFrame>
   );

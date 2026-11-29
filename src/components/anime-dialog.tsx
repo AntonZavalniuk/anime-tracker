@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import {
   useForm,
@@ -378,18 +379,20 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
 
       {/* Footer Buttons */}
       <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/50">
-        <button
+        <Button
           type="button"
           onClick={onClose}
           disabled={isSubmitting}
-          className="rounded-xl border border-border/60 px-4 py-2 text-xs font-medium text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
+          variant="subtle"
+          size="dialog"
         >
           Cancel
-        </button>
-        <button
+        </Button>
+        <Button
           type="submit"
           disabled={isSubmitting}
-          className="flex items-center gap-1.5 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 transition-all hover:from-indigo-500 hover:to-purple-500 active:scale-95 disabled:opacity-60"
+          variant="brand"
+          size="dialog"
         >
           {isSubmitting ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -397,7 +400,7 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
             <Sparkles className="h-3.5 w-3.5" />
           )}
           {isEditing ? "Save Changes" : "Create Anime"}
-        </button>
+        </Button>
       </div>
     </form>
   );

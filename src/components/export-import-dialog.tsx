@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { useState, useRef } from "react";
 import { AppDialog } from "@/components/ui/dialog";
 import {
@@ -346,11 +347,13 @@ export const ExportImportDialog = ({
             />
           </div>
 
-          <button
+          <Button
             type="button"
             onClick={handleExport}
             disabled={isExporting || totalCount === 0}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 px-4 py-2.5 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 transition-all hover:from-indigo-500 hover:to-purple-500 active:scale-95 disabled:opacity-60 cursor-pointer"
+            variant="brand"
+            size="dialog-lg"
+            className="w-full"
           >
             {isExporting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -362,7 +365,7 @@ export const ExportImportDialog = ({
               {FORMAT_OPTIONS.find((f) => f.value === exportFormat)?.label}{" "}
               Backup
             </span>
-          </button>
+          </Button>
         </div>
       ) : (
         <div className="mt-4 space-y-4">
@@ -402,11 +405,13 @@ export const ExportImportDialog = ({
             />
           </div>
 
-          <button
+          <Button
             type="button"
             onClick={handleImport}
             disabled={isImporting || !importFile}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 px-4 py-2.5 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 transition-all hover:from-indigo-500 hover:to-purple-500 active:scale-95 disabled:opacity-60 cursor-pointer"
+            variant="brand"
+            size="dialog-lg"
+            className="w-full"
           >
             {isImporting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -414,7 +419,7 @@ export const ExportImportDialog = ({
               <FileText className="h-4 w-4" />
             )}
             <span>Import Titles</span>
-          </button>
+          </Button>
         </div>
       )}
     </AppDialog>
