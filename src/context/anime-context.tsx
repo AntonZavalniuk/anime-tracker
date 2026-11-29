@@ -25,7 +25,6 @@ import {
   addNewAnime,
   updateAnime,
   deleteAnime,
-  updateAnimeEpisode,
 } from "@/actions/anime";
 import { updateTableSettings } from "@/actions/table-settings";
 import { ANIME_PAGE_SIZE, DEFAULT_STATUS_FILTER } from "@/constants/anime";
@@ -34,13 +33,11 @@ import { toast } from "@/lib/toast";
 import { getErrorMessage } from "@/lib/errors";
 import { unwrapActionResult } from "@/lib/action-result";
 import {
-  createEpisodeSaveStatusStore,
   useEpisodeSaveStatusFromStore,
   type EpisodeSaveStatusStore,
 } from "@/context/episode-save-status";
+import { useDebouncedEpisodeSync } from "@/hooks/use-debounced-episode-sync";
 
-const EPISODE_SAVE_DEBOUNCE_MS = 500;
-const EPISODE_SAVED_INDICATOR_MS = 1500;
 
 type OptimisticAction =
   | { type: "ADD"; payload: FilterableAnime }
@@ -173,8 +170,6 @@ export const AnimeProvider = ({
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [, startActionTransition] = useTransition();
 
-  const [episodeSaveStatus] = useState(createEpisodeSaveStatusStore);
-
   // Optimistic updates for anime list
   const [optimisticItems, setOptimisticItems] = useOptimistic(
     items,
@@ -290,24 +285,19 @@ export const AnimeProvider = ({
     [],
   );
 
-  // Refs for debouncing episode updates per anime
-  const episodeDebounceTimers = useRef<Map<string, NodeJS.Timeout>>(new Map());
-  const savedIndicatorTimers = useRef<Map<string, NodeJS.Timeout>>(new Map());
-  const latestEpisodeRef = useRef<Map<string, number>>(new Map());
-  const originalEpisodesRef = useRef<Map<string, number>>(new Map());
+  // Abort an in-flight list request on unmount
+  useEffect(() => () => listAbortRef.current?.abort(), []);
 
-  // Cleanup pending timers and requests on unmount
-  useEffect(() => {
-    const debounceTimers = episodeDebounceTimers.current;
-    const indicatorTimers = savedIndicatorTimers.current;
-    return () => {
-      debounceTimers.forEach((timer) => clearTimeout(timer));
-      debounceTimers.clear();
-      indicatorTimers.forEach((timer) => clearTimeout(timer));
-      indicatorTimers.clear();
-      listAbortRef.current?.abort();
-    };
-  }, []);
+  const getItems = useCallback(() => latest.current.items, []);
+  const {
+    updateEpisode,
+    cancelPendingSave: cancelPendingEpisodeSave,
+    saveStatus: episodeSaveStatus,
+  } = useDebouncedEpisodeSync({
+    getItems,
+    setItems,
+    startTransition: startActionTransition,
+  });
 
   // Refetch batch when status or search query changes
   useEffect(() => {
@@ -492,21 +482,6 @@ export const AnimeProvider = ({
     [runActionTransition, setOptimisticItems, setOptimisticCounts],
   );
 
-  // Clears a pending debounced episode save, e.g. before a full update/delete
-  const cancelPendingEpisodeSave = useCallback(
-    (id: string) => {
-      const pendingTimer = episodeDebounceTimers.current.get(id);
-      if (pendingTimer) {
-        clearTimeout(pendingTimer);
-        episodeDebounceTimers.current.delete(id);
-        latestEpisodeRef.current.delete(id);
-        originalEpisodesRef.current.delete(id);
-        episodeSaveStatus.set(id, undefined);
-      }
-    },
-    [episodeSaveStatus],
-  );
-
   // Action: Update Anime (resolves after the server confirms, rejects on failure)
   const handleUpdateAnime = useCallback(
     async (id: string, input: UpdateAnimeInput) => {
@@ -597,92 +572,6 @@ export const AnimeProvider = ({
     ],
   );
 
-  // Action: Update Episode with Debounce.
-  // Progress is shown on the stepper itself (pending → saved) instead of a
-  // toast per click; only failures produce a toast.
-  const handleUpdateEpisode = useCallback(
-    (id: string, newEpisode: number) => {
-      // 1. Remember original episode for rollback on failure
-      if (!originalEpisodesRef.current.has(id)) {
-        const currentItem = latest.current.items.find((i) => i.id === id);
-        if (currentItem) {
-          originalEpisodesRef.current.set(id, currentItem.episode);
-        }
-      }
-
-      // 2. Track latest requested episode and show it as "saving"
-      latestEpisodeRef.current.set(id, newEpisode);
-      clearTimeout(savedIndicatorTimers.current.get(id));
-      savedIndicatorTimers.current.delete(id);
-      episodeSaveStatus.set(id, "pending");
-
-      // 3. Update local state immediately for instant responsive UI
-      setItems((prev) =>
-        prev.map((i) => (i.id === id ? { ...i, episode: newEpisode } : i)),
-      );
-
-      // 4. Clear existing debounce timer for this anime
-      clearTimeout(episodeDebounceTimers.current.get(id));
-
-      // 5. Schedule backend update after user stops clicking
-      const timer = setTimeout(() => {
-        episodeDebounceTimers.current.delete(id);
-        const targetEpisode = latestEpisodeRef.current.get(id);
-        if (targetEpisode === undefined) {
-          episodeSaveStatus.set(id, undefined);
-          return;
-        }
-
-        // If returned to original episode, no backend update needed
-        const originalEpisode = originalEpisodesRef.current.get(id);
-        if (originalEpisode !== undefined && targetEpisode === originalEpisode) {
-          latestEpisodeRef.current.delete(id);
-          originalEpisodesRef.current.delete(id);
-          episodeSaveStatus.set(id, undefined);
-          return;
-        }
-
-        startActionTransition(async () => {
-          try {
-            await unwrapActionResult(updateAnimeEpisode(id, targetEpisode));
-
-            // A newer click may already be waiting; it will report its own status
-            if (latestEpisodeRef.current.get(id) === targetEpisode) {
-              latestEpisodeRef.current.delete(id);
-              originalEpisodesRef.current.delete(id);
-              episodeSaveStatus.set(id, "saved");
-              savedIndicatorTimers.current.set(
-                id,
-                setTimeout(() => {
-                  savedIndicatorTimers.current.delete(id);
-                  episodeSaveStatus.set(id, undefined);
-                }, EPISODE_SAVED_INDICATOR_MS),
-              );
-            }
-          } catch (err) {
-            toast.error(
-              getErrorMessage(err, "Failed to save the episode. Please try again."),
-            );
-            const rollbackEpisode = originalEpisodesRef.current.get(id);
-            if (rollbackEpisode !== undefined) {
-              setItems((prev) =>
-                prev.map((i) =>
-                  i.id === id ? { ...i, episode: rollbackEpisode } : i,
-                ),
-              );
-              originalEpisodesRef.current.delete(id);
-            }
-            latestEpisodeRef.current.delete(id);
-            episodeSaveStatus.set(id, undefined);
-          }
-        });
-      }, EPISODE_SAVE_DEBOUNCE_MS);
-
-      episodeDebounceTimers.current.set(id, timer);
-    },
-    [episodeSaveStatus],
-  );
-
   const listValue = useMemo<AnimeListContextValue>(
     () => ({
       animeList: optimisticItems,
@@ -711,7 +600,7 @@ export const AnimeProvider = ({
       addAnime: handleAddAnime,
       updateAnime: handleUpdateAnime,
       deleteAnime: handleDeleteAnime,
-      updateEpisode: handleUpdateEpisode,
+      updateEpisode,
     }),
     [
       loadMore,
@@ -719,7 +608,7 @@ export const AnimeProvider = ({
       handleAddAnime,
       handleUpdateAnime,
       handleDeleteAnime,
-      handleUpdateEpisode,
+      updateEpisode,
     ],
   );
 
