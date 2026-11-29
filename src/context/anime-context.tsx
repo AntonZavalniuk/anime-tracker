@@ -30,6 +30,8 @@ import {
 import type { ViewMode } from "@/actions/table-settings";
 import { updateTableSettings } from "@/actions/table-settings";
 import { toast } from "@/lib/toast";
+import { getErrorMessage } from "@/lib/errors";
+import { unwrapActionResult } from "@/lib/action-result";
 
 export type StatusFilter = AnimeStatus | "ALL";
 
@@ -211,6 +213,26 @@ export const AnimeProvider = ({
   // Track initial render to skip re-fetching what was already provided via initialBatch
   const isFirstMount = useRef(true);
 
+  // Incremented whenever the list is replaced (filter change / refresh).
+  // Responses that belong to an older list are ignored.
+  const listRequestIdRef = useRef(0);
+
+  // Runs an action inside a transition (so optimistic state is shown) and
+  // resolves only once the server has answered, so callers can await it.
+  const runActionTransition = useCallback(
+    <T,>(action: () => Promise<T>) =>
+      new Promise<T>((resolve, reject) => {
+        startActionTransition(async () => {
+          try {
+            resolve(await action());
+          } catch (error) {
+            reject(error);
+          }
+        });
+      }),
+    [],
+  );
+
   // Refs for debouncing episode updates per anime
   const episodeDebounceTimers = useRef<Map<string, NodeJS.Timeout>>(new Map());
   const latestEpisodeRef = useRef<Map<string, number>>(new Map());
@@ -238,7 +260,7 @@ export const AnimeProvider = ({
       return;
     }
 
-    let isSubscribed = true;
+    const requestId = ++listRequestIdRef.current;
     setIsLoading(true);
 
     getAnimeBatch({
@@ -248,26 +270,29 @@ export const AnimeProvider = ({
       query: debouncedQuery,
     })
       .then((res) => {
-        if (!isSubscribed) return;
+        if (requestId !== listRequestIdRef.current) return;
         setItems(res.items);
         setHasMore(res.hasMore);
         setNextOffset(res.nextOffset);
       })
+      .catch((err) => {
+        if (requestId !== listRequestIdRef.current) return;
+        toast.error(getErrorMessage(err, "Failed to load your anime list."));
+      })
       .finally(() => {
-        if (isSubscribed) {
+        if (requestId === listRequestIdRef.current) {
           setIsLoading(false);
         }
       });
-
-    return () => {
-      isSubscribed = false;
-    };
   }, [status, debouncedQuery]);
 
   // Infinite scroll loader
   const loadMore = useCallback(async () => {
     if (!hasMore || isLoadingMore || isLoading) return;
 
+    // Remember which list this page belongs to; if the filter changes while
+    // it loads, the page must not be appended to the new list.
+    const requestId = listRequestIdRef.current;
     setIsLoadingMore(true);
     try {
       const res = await getAnimeBatch({
@@ -277,6 +302,8 @@ export const AnimeProvider = ({
         query: debouncedQuery,
       });
 
+      if (requestId !== listRequestIdRef.current) return;
+
       setItems((prev) => {
         const existingIds = new Set(prev.map((i) => i.id));
         const newItems = res.items.filter((i) => !existingIds.has(i.id));
@@ -284,6 +311,10 @@ export const AnimeProvider = ({
       });
       setHasMore(res.hasMore);
       setNextOffset(res.nextOffset);
+    } catch (err) {
+      if (requestId === listRequestIdRef.current) {
+        toast.error(getErrorMessage(err, "Failed to load more anime."));
+      }
     } finally {
       setIsLoadingMore(false);
     }
@@ -299,6 +330,7 @@ export const AnimeProvider = ({
 
   // Refresh entire list
   const refreshList = useCallback(async () => {
+    const requestId = ++listRequestIdRef.current;
     setIsLoading(true);
     try {
       const [batch, newCounts] = await Promise.all([
@@ -310,40 +342,62 @@ export const AnimeProvider = ({
         }),
         getAnimeCounts(),
       ]);
+      setCounts(newCounts);
+      if (requestId !== listRequestIdRef.current) return;
       setItems(batch.items);
       setHasMore(batch.hasMore);
       setNextOffset(batch.nextOffset);
-      setCounts(newCounts);
     } finally {
-      setIsLoading(false);
+      if (requestId === listRequestIdRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [status, debouncedQuery]);
 
+  // Persists a table setting; the UI already shows the new value
+  const saveTableSettings = useCallback(
+    (input: Parameters<typeof updateTableSettings>[0]) => {
+      startActionTransition(async () => {
+        try {
+          await unwrapActionResult(updateTableSettings(input));
+        } catch (err) {
+          toast.error(getErrorMessage(err, "Failed to save table settings."));
+        }
+      });
+    },
+    [],
+  );
+
   // View mode handler
-  const setViewMode = useCallback((mode: ViewMode) => {
-    setViewModeState(mode);
-    startActionTransition(async () => {
-      await updateTableSettings({ viewMode: mode });
-    });
-  }, []);
+  const setViewMode = useCallback(
+    (mode: ViewMode) => {
+      setViewModeState(mode);
+      saveTableSettings({ viewMode: mode });
+    },
+    [saveTableSettings],
+  );
 
   // Show original title toggle handler
-  const setShowOriginalTitle = useCallback((show: boolean) => {
-    setShowOriginalTitleState(show);
-    startActionTransition(async () => {
-      await updateTableSettings({ showOriginalTitle: show });
-    });
-  }, []);
+  const setShowOriginalTitle = useCallback(
+    (show: boolean) => {
+      setShowOriginalTitleState(show);
+      saveTableSettings({ showOriginalTitle: show });
+    },
+    [saveTableSettings],
+  );
 
   // Show poster in table row toggle handler
-  const setShowPosterInTableRow = useCallback((show: boolean) => {
-    setShowPosterInTableRowState(show);
-    startActionTransition(async () => {
-      await updateTableSettings({ showPosterInTableRow: show });
-    });
-  }, []);
+  const setShowPosterInTableRow = useCallback(
+    (show: boolean) => {
+      setShowPosterInTableRowState(show);
+      saveTableSettings({ showPosterInTableRow: show });
+    },
+    [saveTableSettings],
+  );
 
-  // Action: Add Anime
+  // Action: Add Anime.
+  // Resolves after the server confirms and rejects on failure, so the dialog
+  // can stay open (with the user's input) when something goes wrong.
   const handleAddAnime = useCallback(
     async (input: UpdateAnimeInput) => {
       const newId = input.id || createId();
@@ -358,53 +412,50 @@ export const AnimeProvider = ({
         posterUrl: input.posterUrl ?? null,
       };
 
-      startActionTransition(async () => {
+      await runActionTransition(async () => {
         setOptimisticItems({ type: "ADD", payload: optimisticItem });
         setOptimisticCounts({ type: "ADD", payload: optimisticItem });
 
-        try {
-          const created = await toast.promise(
-            addNewAnime({ ...input, id: newId }),
-            {
-              loading: "Adding anime...",
-              success: (res) => `"${res.title}" has been added to your list.`,
-              error: (err) =>
-                err instanceof Error
-                  ? err.message
-                  : "Something went wrong. Please try again.",
-            },
-          );
-          if (created) {
-            setItems((prev) => {
-              if (status !== "ALL" && created.status !== status) {
-                return prev.filter((i) => i.id !== newId);
-              }
-              return [created, ...prev.filter((i) => i.id !== newId)];
-            });
-            setCounts((prev) => ({
-              ...prev,
-              ALL: prev.ALL + 1,
-              [created.status]: prev[created.status] + 1,
-            }));
+        const created = await toast.promise(
+          unwrapActionResult(addNewAnime({ ...input, id: newId })),
+          {
+            loading: "Adding anime...",
+            success: (res) => `"${res.title}" has been added to your list.`,
+            error: (err) => getErrorMessage(err),
+          },
+        );
+
+        setItems((prev) => {
+          if (status !== "ALL" && created.status !== status) {
+            return prev.filter((i) => i.id !== newId);
           }
-        } catch {
-          // Toast promise handles error notification
-        }
+          return [created, ...prev.filter((i) => i.id !== newId)];
+        });
+        setCounts((prev) => ({
+          ...prev,
+          ALL: prev.ALL + 1,
+          [created.status]: prev[created.status] + 1,
+        }));
       });
     },
-    [status, setOptimisticItems, setOptimisticCounts],
+    [status, runActionTransition, setOptimisticItems, setOptimisticCounts],
   );
 
-  // Action: Update Anime
+  // Clears a pending debounced episode save, e.g. before a full update/delete
+  const cancelPendingEpisodeSave = useCallback((id: string) => {
+    const pendingTimer = episodeDebounceTimers.current.get(id);
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      episodeDebounceTimers.current.delete(id);
+      latestEpisodeRef.current.delete(id);
+      originalEpisodesRef.current.delete(id);
+    }
+  }, []);
+
+  // Action: Update Anime (resolves after the server confirms, rejects on failure)
   const handleUpdateAnime = useCallback(
     async (id: string, input: UpdateAnimeInput) => {
-      const pendingTimer = episodeDebounceTimers.current.get(id);
-      if (pendingTimer) {
-        clearTimeout(pendingTimer);
-        episodeDebounceTimers.current.delete(id);
-        latestEpisodeRef.current.delete(id);
-        originalEpisodesRef.current.delete(id);
-      }
+      cancelPendingEpisodeSave(id);
       const optimisticItem: FilterableAnime = {
         id,
         title: input.title,
@@ -416,90 +467,72 @@ export const AnimeProvider = ({
         posterUrl: input.posterUrl ?? null,
       };
 
-      const prevItem = items.find((i) => i.id === id);
+      const prevItem = itemsRef.current.find((i) => i.id === id);
 
-      startActionTransition(async () => {
+      await runActionTransition(async () => {
         setOptimisticItems({ type: "UPDATE", payload: optimisticItem });
         setOptimisticCounts({ type: "UPDATE", payload: optimisticItem });
 
-        try {
-          const updated = await toast.promise(
-            updateAnime(id, input),
-            {
-              loading: "Updating anime...",
-              success: (res) => `"${res.title}" has been updated in your list.`,
-              error: (err) =>
-                err instanceof Error
-                  ? err.message
-                  : "Something went wrong. Please try again.",
-            },
-          );
-          if (updated) {
-            setItems((prev) => {
-              if (status !== "ALL" && updated.status !== status) {
-                return prev.filter((i) => i.id !== id);
-              }
-              return prev.map((i) => (i.id === id ? updated : i));
-            });
+        const updated = await toast.promise(unwrapActionResult(updateAnime(id, input)), {
+          loading: "Updating anime...",
+          success: (res) => `"${res.title}" has been updated in your list.`,
+          error: (err) => getErrorMessage(err),
+        });
 
-            if (prevItem && prevItem.status !== updated.status) {
-              setCounts((prev) => ({
-                ...prev,
-                [prevItem.status]: Math.max(0, prev[prevItem.status] - 1),
-                [updated.status]: prev[updated.status] + 1,
-              }));
-            }
+        setItems((prev) => {
+          if (status !== "ALL" && updated.status !== status) {
+            return prev.filter((i) => i.id !== id);
           }
-        } catch {
-          // Toast promise handles error notification
+          return prev.map((i) => (i.id === id ? updated : i));
+        });
+
+        if (prevItem && prevItem.status !== updated.status) {
+          setCounts((prev) => ({
+            ...prev,
+            [prevItem.status]: Math.max(0, prev[prevItem.status] - 1),
+            [updated.status]: prev[updated.status] + 1,
+          }));
         }
       });
     },
-    [items, status, setOptimisticItems, setOptimisticCounts],
+    [
+      status,
+      runActionTransition,
+      cancelPendingEpisodeSave,
+      setOptimisticItems,
+      setOptimisticCounts,
+    ],
   );
 
-  // Action: Delete Anime
+  // Action: Delete Anime (resolves after the server confirms, rejects on failure)
   const handleDeleteAnime = useCallback(
     async (id: string) => {
-      const pendingTimer = episodeDebounceTimers.current.get(id);
-      if (pendingTimer) {
-        clearTimeout(pendingTimer);
-        episodeDebounceTimers.current.delete(id);
-        latestEpisodeRef.current.delete(id);
-        originalEpisodesRef.current.delete(id);
-      }
-      // const target = items.find((i) => i.id === id);
+      cancelPendingEpisodeSave(id);
 
-      startActionTransition(async () => {
+      await runActionTransition(async () => {
         setOptimisticItems({ type: "DELETE", payload: { id } });
         setOptimisticCounts({ type: "DELETE", payload: { id } });
 
-        try {
-          const deleted = await toast.promise(
-            deleteAnime(id),
-            {
-              loading: "Deleting anime...",
-              success: (res) => `"${res.title}" has been deleted from your list.`,
-              error: (err) =>
-                err instanceof Error
-                  ? err.message
-                  : "Something went wrong. Please try again.",
-            },
-          );
-          if (deleted) {
-            setItems((prev) => prev.filter((i) => i.id !== id));
-            setCounts((prev) => ({
-              ...prev,
-              ALL: Math.max(0, prev.ALL - 1),
-              [deleted.status]: Math.max(0, prev[deleted.status] - 1),
-            }));
-          }
-        } catch {
-          // Toast promise handles error notification
-        }
+        const deleted = await toast.promise(unwrapActionResult(deleteAnime(id)), {
+          loading: "Deleting anime...",
+          success: (res) => `"${res.title}" has been deleted from your list.`,
+          error: (err) => getErrorMessage(err),
+        });
+
+        setItems((prev) => prev.filter((i) => i.id !== id));
+        setCounts((prev) => ({
+          ...prev,
+          ALL: Math.max(0, prev.ALL - 1),
+          [deleted.status]: Math.max(0, prev[deleted.status] - 1),
+        }));
       });
     },
-    [setOptimisticItems, setOptimisticCounts],
+    [
+      runActionTransition,
+      cancelPendingEpisodeSave,
+      setOptimisticItems,
+      setOptimisticCounts,
+    ],
   );
 
   // Action: Update Episode with Debounce
@@ -544,15 +577,12 @@ export const AnimeProvider = ({
         startActionTransition(async () => {
           try {
             await toast.promise(
-              updateAnimeEpisode(id, targetEpisode),
+              unwrapActionResult(updateAnimeEpisode(id, targetEpisode)),
               {
                 loading: "Updating episode...",
                 success: (res) =>
                   `Current episode of "${res.title}" has been updated.`,
-                error: (err) =>
-                  err instanceof Error
-                    ? err.message
-                    : "Something went wrong. Please try again.",
+                error: (err) => getErrorMessage(err),
               },
             );
             if (latestEpisodeRef.current.get(id) === targetEpisode) {

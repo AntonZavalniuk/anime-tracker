@@ -6,6 +6,11 @@ import { createId } from "@paralleldrive/cuid2";
 import { Temporal } from "temporal-polyfill";
 
 import { verifySession } from "@/lib/dal";
+import { toActionResult, type ActionResult } from "@/lib/action-result";
+import {
+  TableSettingsInputSchema,
+  parseOrThrow,
+} from "@/validation-schemas/anime";
 import { db } from "../prisma/db";
 import type { Models } from "../prisma/contract";
 
@@ -62,38 +67,41 @@ export const getTableSettings = cache(
 
 export const updateTableSettings = async (
   data: UpdateTableSettingsInput,
-): Promise<SerializableTableSettings> => {
-  const { userId } = await verifySession();
+): Promise<ActionResult<SerializableTableSettings>> =>
+  toActionResult(async () => {
+    const { userId } = await verifySession();
 
-  const existing = await db.orm.public.TableSettings.where({ userId }).first();
+    data = parseOrThrow(TableSettingsInputSchema, data);
 
-  const settings = existing
-    ? await db.orm.public.TableSettings.where({
-        id: existing.id,
-        userId,
-      }).update({
-        ...data,
-        updatedAt: Temporal.Now.plainDateTimeISO(),
-      })
-    : await db.orm.public.TableSettings.create({
-        ...data,
-        id: createId(),
-        userId,
-        showOriginalTitle: true,
-        showPosterInTableRow: false,
-        updatedAt: Temporal.Now.plainDateTimeISO(),
-      });
+    const existing = await db.orm.public.TableSettings.where({ userId }).first();
 
-  if (!settings) {
-    throw new Error("Failed to update table settings");
-  }
+    const settings = existing
+      ? await db.orm.public.TableSettings.where({
+          id: existing.id,
+          userId,
+        }).update({
+          ...data,
+          updatedAt: Temporal.Now.plainDateTimeISO(),
+        })
+      : await db.orm.public.TableSettings.create({
+          ...data,
+          id: createId(),
+          userId,
+          showOriginalTitle: true,
+          showPosterInTableRow: false,
+          updatedAt: Temporal.Now.plainDateTimeISO(),
+        });
 
-  revalidatePath("/");
-  return {
-    id: settings.id,
-    userId: settings.userId,
-    showOriginalTitle: settings.showOriginalTitle,
-    showPosterInTableRow: settings.showPosterInTableRow,
-    viewMode: settings.viewMode,
-  };
-};
+    if (!settings) {
+      throw new Error("Failed to update table settings");
+    }
+
+    revalidatePath("/");
+    return {
+      id: settings.id,
+      userId: settings.userId,
+      showOriginalTitle: settings.showOriginalTitle,
+      showPosterInTableRow: settings.showPosterInTableRow,
+      viewMode: settings.viewMode,
+    };
+  });

@@ -7,22 +7,44 @@ import { Temporal } from "temporal-polyfill";
 import { and, or } from "@prisma/orm-postgres/orm-client";
 
 import { verifySession } from "@/lib/dal";
+import {
+  ExpectedError,
+  toActionResult,
+  type ActionResult,
+} from "@/lib/action-result";
+import {
+  AnimeIdSchema,
+  AnimeInputSchema,
+  AnimeStatusSchema,
+  DuplicateModeSchema,
+  EpisodeSchema,
+  ImportAnimeItemSchema,
+  ImportAnimeListSchema,
+  parseOrThrow,
+} from "@/validation-schemas/anime";
 import { db } from "../prisma/db";
 import type { Models } from "../prisma/contract";
 
 export type AnimeStatus = Models.public_Anime["status"];
 
-const ANIME_STATUSES = [
-  "AIRING",
-  "COMPLETED",
-  "UPCOMING",
-] as const satisfies readonly AnimeStatus[];
+const DUPLICATE_ANIME_MESSAGE =
+  "This anime (same title and season) is already in your list.";
 
-const isAnimeStatus = (value: unknown): value is AnimeStatus => {
-  return (
-    typeof value === "string" &&
-    (ANIME_STATUSES as readonly string[]).includes(value)
-  );
+/** Escapes LIKE wildcards so `%` and `_` in a search query match literally. */
+const escapeLikePattern = (value: string) => value.replace(/[\\%_]/g, "\\$&");
+
+/** Returns the id of the user's anime with the same title and season, if any. */
+const findDuplicateId = async (
+  userId: string,
+  title: string,
+  season: number,
+): Promise<string | null> => {
+  const existing = await db.orm.public.Anime.where({
+    userId,
+    title,
+    season,
+  }).first();
+  return existing?.id ?? null;
 };
 
 export type FilterableAnime = {
@@ -122,7 +144,10 @@ export const getAnimeBatch = async ({
 }: GetAnimeBatchParams = {}): Promise<AnimeBatchResult> => {
   const { userId } = await verifySession();
 
-  const cleanQuery = query.trim();
+  offset = Math.max(0, Math.floor(Number(offset) || 0));
+  limit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 25)));
+  if (status !== "ALL") status = parseOrThrow(AnimeStatusSchema, status);
+  const cleanQuery = String(query ?? "").trim().slice(0, 200);
 
   const baseCollection = db.orm.public.Anime.where((m) => {
     const conditions = [m.userId.eq(userId)];
@@ -132,7 +157,7 @@ export const getAnimeBatch = async ({
     }
 
     if (cleanQuery) {
-      const q = `%${cleanQuery}%`;
+      const q = `%${escapeLikePattern(cleanQuery)}%`;
       conditions.push(or(m.title.ilike(q), m.originalTitle.ilike(q)));
     }
 
@@ -168,15 +193,21 @@ export const getAnimeBatch = async ({
 
 export const addNewAnime = async (
   data: UpdateAnimeInput,
-): Promise<FilterableAnime> => {
-  const { userId } = await verifySession();
+): Promise<ActionResult<FilterableAnime>> =>
+  toActionResult(async () => {
+    const { userId } = await verifySession();
 
-  const { id: customId, ...fields } = data;
-  const anime = await db.orm.public.Anime.create({
-    ...fields,
-    id: customId || createId(),
-    userId,
-    updatedAt: Temporal.Now.plainDateTimeISO(),
+    const { id: customId, ...fields } = parseOrThrow(AnimeInputSchema, data);
+
+    if (await findDuplicateId(userId, fields.title, fields.season)) {
+      throw new ExpectedError(DUPLICATE_ANIME_MESSAGE);
+    }
+
+    const anime = await db.orm.public.Anime.create({
+      ...fields,
+      id: customId || createId(),
+      userId,
+      updatedAt: Temporal.Now.plainDateTimeISO(),
   });
 
   revalidatePath("/");
@@ -190,27 +221,36 @@ export const addNewAnime = async (
     status: anime.status,
     posterUrl: anime.posterUrl,
   };
-};
+  });
 
 export const updateAnime = async (
   id: string,
   data: UpdateAnimeInput,
-): Promise<FilterableAnime> => {
-  const { userId } = await verifySession();
+): Promise<ActionResult<FilterableAnime>> =>
+  toActionResult(async () => {
+    const { userId } = await verifySession();
 
-  const anime = await db.orm.public.Anime.where({ id, userId }).update({
-    title: data.title,
-    originalTitle: data.originalTitle,
-    posterUrl: data.posterUrl,
-    season: data.season,
-    episode: data.episode,
-    episodes: data.episodes,
-    status: data.status,
-    updatedAt: Temporal.Now.plainDateTimeISO(),
+    id = parseOrThrow(AnimeIdSchema, id);
+    data = parseOrThrow(AnimeInputSchema, data);
+
+    const duplicateId = await findDuplicateId(userId, data.title, data.season);
+    if (duplicateId && duplicateId !== id) {
+      throw new ExpectedError(DUPLICATE_ANIME_MESSAGE);
+    }
+
+    const anime = await db.orm.public.Anime.where({ id, userId }).update({
+      title: data.title,
+      originalTitle: data.originalTitle,
+      posterUrl: data.posterUrl,
+      season: data.season,
+      episode: data.episode,
+      episodes: data.episodes,
+      status: data.status,
+      updatedAt: Temporal.Now.plainDateTimeISO(),
   });
 
   if (!anime) {
-    throw new Error("Anime not found or unauthorized");
+    throw new ExpectedError("Anime not found or unauthorized");
   }
 
   revalidatePath("/");
@@ -224,43 +264,48 @@ export const updateAnime = async (
     status: anime.status,
     posterUrl: anime.posterUrl,
   };
-};
+  });
 
-export const deleteAnime = async (id: string) => {
-  const { userId } = await verifySession();
+export const deleteAnime = async (id: string) =>
+  toActionResult(async () => {
+    const { userId } = await verifySession();
 
-  const anime = await db.orm.public.Anime.where({ id, userId }).delete();
+    id = parseOrThrow(AnimeIdSchema, id);
 
-  if (!anime) {
-    throw new Error("Anime not found or unauthorized");
-  }
+    const anime = await db.orm.public.Anime.where({ id, userId }).delete();
 
-  revalidatePath("/");
-  return {
-    id: anime.id,
-    title: anime.title,
-    status: anime.status,
-    success: true,
-  };
-};
+    if (!anime) {
+      throw new ExpectedError("Anime not found or unauthorized");
+    }
 
-export const updateAnimeEpisode = async (id: string, newEpisode: number) => {
-  const { userId } = await verifySession();
+    revalidatePath("/");
+    return {
+      id: anime.id,
+      title: anime.title,
+      status: anime.status,
+      success: true,
+    };
+  });
 
-  const clampedEpisode = Math.max(0, newEpisode);
+export const updateAnimeEpisode = async (id: string, newEpisode: number) =>
+  toActionResult(async () => {
+    const { userId } = await verifySession();
 
-  const updated = await db.orm.public.Anime.where({ id, userId }).update({
-    episode: clampedEpisode,
-    updatedAt: Temporal.Now.plainDateTimeISO(),
+    id = parseOrThrow(AnimeIdSchema, id);
+    const episode = parseOrThrow(EpisodeSchema, newEpisode);
+
+    const updated = await db.orm.public.Anime.where({ id, userId }).update({
+      episode,
+      updatedAt: Temporal.Now.plainDateTimeISO(),
   });
 
   if (!updated) {
-    throw new Error("Anime not found or unauthorized");
+    throw new ExpectedError("Anime not found or unauthorized");
   }
 
   revalidatePath("/");
   return { id: updated.id, episode: updated.episode, title: updated.title };
-};
+  });
 
 export const exportAnimeList = async (): Promise<ImportAnimeInput[]> => {
   const { userId } = await verifySession();
@@ -283,65 +328,53 @@ export const exportAnimeList = async (): Promise<ImportAnimeInput[]> => {
 export const importAnimeList = async (
   items: ImportAnimeInput[],
   duplicateMode: "skip" | "overwrite" = "skip",
-) => {
-  const { userId } = await verifySession();
+) =>
+  toActionResult(async () => {
+    const { userId } = await verifySession();
 
-  let createdCount = 0;
-  let updatedCount = 0;
-  let skippedCount = 0;
+    const rows = parseOrThrow(ImportAnimeListSchema, items);
+    const mode = parseOrThrow(DuplicateModeSchema, duplicateMode);
 
-  for (const item of items) {
-    if (!item.title || typeof item.title !== "string" || !item.title.trim()) {
-      continue;
-    }
+    let createdCount = 0;
+    let updatedCount = 0;
+    let skippedCount = 0;
 
-    const cleanTitle = item.title.trim();
-    const validStatus: AnimeStatus = isAnimeStatus(item.status)
-      ? item.status
-      : "AIRING";
+    for (const row of rows) {
+      const parsed = ImportAnimeItemSchema.safeParse(row);
+      if (!parsed.success) {
+        skippedCount++;
+        continue;
+      }
+      const payload = parsed.data;
 
-    const payload = {
-      title: cleanTitle,
-      originalTitle: item.originalTitle?.trim() || null,
-      posterUrl: item.posterUrl?.trim() || null,
-      season:
-        typeof item.season === "number" && item.season > 0 ? item.season : 1,
-      episode:
-        typeof item.episode === "number" && item.episode >= 0
-          ? item.episode
-          : 0,
-      episodes:
-        typeof item.episodes === "number" && item.episodes >= 0
-          ? item.episodes
-          : 0,
-      status: validStatus,
-    };
+      // Duplicates are looked up only inside the current user's list
+      const existingId = await findDuplicateId(
+        userId,
+        payload.title,
+        payload.season,
+      );
 
-    const existing = await db.orm.public.Anime.where({
-      title: cleanTitle,
-    }).first();
-
-    if (existing) {
-      if (duplicateMode === "overwrite") {
-        await db.orm.public.Anime.where({ id: existing.id }).update({
+      if (existingId) {
+        if (mode === "overwrite") {
+          await db.orm.public.Anime.where({ id: existingId, userId }).update({
+            ...payload,
+            updatedAt: Temporal.Now.plainDateTimeISO(),
+          });
+          updatedCount++;
+        } else {
+          skippedCount++;
+        }
+      } else {
+        await db.orm.public.Anime.create({
           ...payload,
+          id: createId(),
+          userId,
           updatedAt: Temporal.Now.plainDateTimeISO(),
         });
-        updatedCount++;
-      } else {
-        skippedCount++;
+        createdCount++;
       }
-    } else {
-      await db.orm.public.Anime.create({
-        ...payload,
-        id: createId(),
-        userId,
-        updatedAt: Temporal.Now.plainDateTimeISO(),
-      });
-      createdCount++;
     }
-  }
 
-  revalidatePath("/");
-  return { createdCount, updatedCount, skippedCount, total: items.length };
-};
+    revalidatePath("/");
+    return { createdCount, updatedCount, skippedCount, total: rows.length };
+  });

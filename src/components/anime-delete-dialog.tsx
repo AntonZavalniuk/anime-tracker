@@ -27,6 +27,8 @@ export const AnimeDeleteDialog = ({
     try {
       await deleteAnime(anime.id);
       onClose();
+    } catch {
+      // The error toast is shown by the context; keep the dialog open to retry
     } finally {
       setIsDeleting(false);
     }
