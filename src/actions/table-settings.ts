@@ -1,7 +1,6 @@
 "use server";
 
 import { cache } from "react";
-import { revalidatePath } from "next/cache";
 import { createId } from "@paralleldrive/cuid2";
 import { Temporal } from "temporal-polyfill";
 
@@ -67,41 +66,26 @@ export const getTableSettings = cache(
 
 export const updateTableSettings = async (
   data: UpdateTableSettingsInput,
-): Promise<ActionResult<SerializableTableSettings>> =>
+): Promise<ActionResult<void>> =>
   toActionResult(async () => {
     const { userId } = await verifySession();
 
     data = parseOrThrow(TableSettingsInputSchema, data);
+    const updatedAt = Temporal.Now.plainDateTimeISO();
 
-    const existing = await db.orm.public.TableSettings.where({ userId }).first();
+    // Single round trip in the common case: the row is created at registration
+    const updatedRows = await db.orm.public.TableSettings.where({
+      userId,
+    }).updateAndCount({ ...data, updatedAt });
 
-    const settings = existing
-      ? await db.orm.public.TableSettings.where({
-          id: existing.id,
-          userId,
-        }).update({
-          ...data,
-          updatedAt: Temporal.Now.plainDateTimeISO(),
-        })
-      : await db.orm.public.TableSettings.create({
-          ...data,
-          id: createId(),
-          userId,
-          showOriginalTitle: true,
-          showPosterInTableRow: false,
-          updatedAt: Temporal.Now.plainDateTimeISO(),
-        });
-
-    if (!settings) {
-      throw new Error("Failed to update table settings");
+    if (updatedRows === 0) {
+      await db.orm.public.TableSettings.create({
+        showOriginalTitle: true,
+        showPosterInTableRow: false,
+        ...data,
+        id: createId(),
+        userId,
+        updatedAt,
+      });
     }
-
-    revalidatePath("/");
-    return {
-      id: settings.id,
-      userId: settings.userId,
-      showOriginalTitle: settings.showOriginalTitle,
-      showPosterInTableRow: settings.showPosterInTableRow,
-      viewMode: settings.viewMode,
-    };
   });
