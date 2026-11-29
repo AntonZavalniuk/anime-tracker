@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import {
   useAnimeActions,
+  useAnimeFilter,
   useAnimeList,
   useTableSettings,
 } from "@/context/anime-context";
-import { AnimeNotFound } from "@/components/anime-not-found";
+import { AnimeEmptyState } from "@/components/anime-empty-state";
+import { cn } from "@/lib/utils";
 import { AnimeGrid } from "@/components/anime-grid";
 import { AnimeList } from "@/components/anime-list";
 import { AnimeDialog } from "@/components/anime-dialog";
@@ -18,7 +20,9 @@ export const AnimeView = () => {
   const { animeList, hasMore, isLoading, isLoadingMore } = useAnimeList();
   const { viewMode, showOriginalTitle, showPosterInTableRow } =
     useTableSettings();
-  const { loadMore } = useAnimeActions();
+  const { loadMore, setSearchQuery, setStatus } = useAnimeActions();
+  const { status, searchQuery, totalCount } = useAnimeFilter();
+  const [isAddOpen, setIsAddOpen] = useState(false);
 
   // One pair of edit/delete dialogs shared by the table and grid views
   const [editingAnime, setEditingAnime] = useState<FilterableAnime | null>(
@@ -53,16 +57,34 @@ export const AnimeView = () => {
 
   if (isLoading && animeList.length === 0) {
     return (
-      <div className="flex min-h-64 items-center justify-center py-12">
+      <div
+        role="status"
+        className="flex min-h-64 items-center justify-center py-12"
+      >
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <span className="sr-only">Loading your anime…</span>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div
+      // Keep the previous results visible but dimmed while a new filter loads
+      aria-busy={isLoading}
+      className={cn(
+        "space-y-6 transition-opacity duration-200",
+        isLoading && "pointer-events-none opacity-60",
+      )}
+    >
       {animeList.length === 0 ? (
-        <AnimeNotFound />
+        <AnimeEmptyState
+          totalCount={totalCount}
+          status={status}
+          searchQuery={searchQuery}
+          onAdd={() => setIsAddOpen(true)}
+          onClearSearch={() => setSearchQuery("")}
+          onShowAll={() => setStatus("ALL")}
+        />
       ) : viewMode === "GRID" ? (
         <AnimeGrid
           animeList={animeList}
@@ -89,6 +111,7 @@ export const AnimeView = () => {
         </div>
       )}
 
+      <AnimeDialog isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} />
       <AnimeDialog
         isOpen={Boolean(editingAnime)}
         onClose={() => setEditingAnime(null)}
