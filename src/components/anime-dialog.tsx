@@ -14,6 +14,7 @@ import {
   Sparkles,
   Film,
   Search,
+  PenLine,
   Image as ImageIcon,
 } from "lucide-react";
 import { AppDialog } from "@/components/ui/dialog";
@@ -93,7 +94,9 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
     defaultValues: toFormValues(anime),
   });
 
-  const [showShikimoriSearch, setShowShikimoriSearch] = useState(false);
+  // New anime start with a Shikimori search (fills title, poster, season and
+  // episodes); manual entry is one click away.
+  const [showShikimoriSearch, setShowShikimoriSearch] = useState(!isEditing);
   const [isFindingPoster, setIsFindingPoster] = useState(false);
 
   const [title, posterUrl, status] = useWatch({
@@ -176,17 +179,30 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
       {/* Title */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <label htmlFor="anime-title" className={LABEL_CLASS}>
-            Title <span className="text-destructive">*</span>
+          <label
+            htmlFor={showShikimoriSearch ? undefined : "anime-title"}
+            className={LABEL_CLASS}
+          >
+            {showShikimoriSearch ? "Find on Shikimori" : "Title"}{" "}
+            <span className="text-destructive">*</span>
           </label>
           {!isEditing && (
             <button
               type="button"
               onClick={() => setShowShikimoriSearch((v) => !v)}
-              className="flex items-center gap-1 text-[11px] font-medium text-indigo-500 transition-colors hover:text-indigo-400"
+              className="flex cursor-pointer items-center gap-1 text-[11px] font-medium text-indigo-500 transition-colors hover:text-indigo-400"
             >
-              <Search className="h-3 w-3" />
-              Auto-search Shikimori
+              {showShikimoriSearch ? (
+                <>
+                  <PenLine className="h-3 w-3" />
+                  Enter manually
+                </>
+              ) : (
+                <>
+                  <Search className="h-3 w-3" />
+                  Search Shikimori
+                </>
+              )}
             </button>
           )}
         </div>
