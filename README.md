@@ -33,24 +33,29 @@ It's a full-stack watchlist for people who treat anime like a spreadsheet proble
 
 ## 🎴 Features
 
-- 🔍 **Shikimori auto-search** — type a title, get real posters, episode counts, and status pulled straight from the source. No more hunting for cover art on sketchy sites.
-- 🌓 **Day & night mode** — a hand-painted sky for both themes (sakura skies by day, moonlit mountains and a torii gate by night), because your eyes deserve aesthetics at 3am too.
-- 📺 **Episode tracking** — one click to bump your progress. `AIRING`, `COMPLETED`, `UPCOMING` — your list, your rules.
+- 🔍 **Shikimori auto-search** — adding an anime starts with a search: pick a result and the title, original name, poster, season and episode count fill themselves in. Prefer typing? "Enter manually" is one click away.
+- 🌓 **Day & night mode** — a hand-painted sky for both themes (sakura skies by day, moonlit mountains and a torii gate by night), because your eyes deserve aesthetics at 3am too. Press `D` to switch.
+- 📺 **Episode tracking** — one click to bump your progress; a tiny spinner → ✓ on the counter tells you it's saved. Hit the last episode and it offers to mark the show `COMPLETED`.
+- 🔗 **Filters that live in the URL** — status, search and sort (`?status=COMPLETED&q=frieren&sort=updated`) survive reloads, work with back/forward and can be shared as a link.
+- ↕️ **Sorting** — alphabetical, or recently updated first (the show you just watched jumps to the top).
 - 📊 **Table & grid views** — spreadsheet-brain mode or poster-wall mode, your choice.
-- 🔐 **Real auth** — bcrypt-hashed passwords, signed sessions, no funny business.
-- 🔄 **Bulk sync** — mass-import your backlog from Shikimori instead of typing 200 titles by hand.
-- 🔔 **Toast notifications** — satisfying little pop-ups for every save, update, and delete.
+- 🖼️ **Poster sync** — one button finds official Shikimori posters for everything in your list that doesn't have one yet.
+- 📦 **Export / import** — back up your list as JSON, CSV or Excel and bring it back (duplicates are skipped or overwritten, your call).
+- 🔐 **Real auth** — bcrypt-hashed passwords, signed sessions, every list strictly private to its owner.
+- 📱 **Phone-friendly** — compact toolbar, keyboard shortcuts (`/`, `⌘K` / `Ctrl K`) and screen-reader labels.
 
 ## 🛠️ Tech Stack
 
 | Layer | Tech |
 |---|---|
-| Framework | [Next.js 16](https://nextjs.org) (App Router, Server Actions) |
-| UI | React 19 · Tailwind CSS 4 · shadcn-style components · lucide-react |
+| Framework | [Next.js 16](https://nextjs.org) (App Router, Server Actions, Route Handlers, Cache Components, React Compiler) |
+| UI | React 19 · Tailwind CSS 4 · Base UI + shadcn-style components · lucide-react · sonner |
 | Forms | react-hook-form + zod |
 | Database | PostgreSQL via Prisma ORM 8 |
 | Auth | bcrypt + jose (signed sessions) |
 | Data source | [Shikimori API](https://shikimori.one/api/doc) 🎌 |
+| Import / export | [SheetJS](https://sheetjs.com) |
+| Quality | TypeScript · ESLint · Vitest · GitHub Actions |
 
 ## 🚀 Quest Start (Getting Started)
 
@@ -73,7 +78,15 @@ DATABASE_URL="postgresql://user:password@localhost:5432/mydb"
 SESSION_SECRET="your-session-secret"
 ```
 
-### 3. Open the gate
+### 3. Shape the database
+
+Point `DATABASE_URL` at a local Postgres and let Prisma create the tables from the contract:
+
+```bash
+pnpm prisma db update
+```
+
+### 4. Open the gate
 
 ```bash
 pnpm dev
@@ -89,19 +102,51 @@ Then head to [http://localhost:3000](http://localhost:3000) and begin your adven
 | `pnpm build` | Forges a production build |
 | `pnpm start` | Runs the forged build |
 | `pnpm lint` | Summons ESLint to judge your code |
-| `pnpm contract:emit` | Regenerates the Prisma contract from your DB schema |
+| `pnpm test` | Runs the Vitest unit tests |
+| `pnpm contract:emit` | Regenerates `contract.json` / `contract.d.ts` from `contract.prisma` |
+| `pnpm prisma db update --dry-run` | Shows the SQL a schema change would run, without running it |
+| `pnpm prisma db update` | Applies the contract to the database in `DATABASE_URL` |
 
 ## 🏯 Project Structure
 
 ```
 src/
-├── app/              # Routes — (auth), (protected), api
-├── actions/          # Server actions (anime, auth, shikimori, table-settings)
-├── components/       # UI components (and that sweet anime background)
-├── lib/              # Session, DAL, toast, utils
-├── prisma/           # DB contract & client
-└── validation-schemas # zod schemas
+├── app/                 # Routes — (auth), (protected), api/anime (GET list + counts)
+├── actions/             # Server actions: mutations only (anime, auth, shikimori, table-settings)
+├── data/                # Server-only reads (list pages, counts, table settings)
+├── components/          # UI; ui/ holds the shared primitives (button, dialog, segmented control)
+├── context/             # AnimeProvider: list, filters, actions and table settings contexts
+├── hooks/               # useDebouncedEpisodeSync (episode clicks → one save)
+├── constants/           # Statuses, sorts, page size, defaults
+├── types/               # Shared TypeScript types
+├── lib/                 # Session, DAL, API client, URL state, mappers, Shikimori matching…
+├── prisma/              # DB contract & client
+├── validation-schemas/  # zod schemas for forms and server actions
+└── proxy.ts             # Auth redirects + forwards list filters to the layout
 ```
+
+Tests live next to the code they cover (`*.test.ts`).
+
+## 🧭 How It Works
+
+- **Reads** go through `GET /api/anime` and `/api/anime/counts`. Server actions are dispatched one at a time, so keeping reads out of them means scrolling never waits behind a save.
+- **Writes** are server actions validated with zod. Expected failures (duplicates, invalid input, Shikimori rate limits) come back as `{ ok: false, error }` values, so their messages survive production builds.
+- **The UI is optimistic** — adds, edits and deletes show up instantly and roll back if the server says no. Episode clicks are debounced per anime and saved once you stop clicking.
+- **Filters live in the URL**; the proxy forwards them to the protected layout, which renders the matching first page on the server.
+- Each anime is unique per user by **title + season**, so everyone keeps their own list.
+
+## 🗄️ Changing the Database
+
+1. Edit `src/prisma/contract.prisma`.
+2. `pnpm contract:emit` to regenerate the typed contract.
+3. `pnpm prisma db update --dry-run` and read the SQL.
+4. `pnpm prisma db update` to apply it, then commit `migrations/app/refs/db.json` and the new snapshot in `migrations/snapshots/`.
+
+⚠️ `DATABASE_URL` decides *which* database you change — double-check it before step 4.
+
+## ✅ Tests & CI
+
+`pnpm test` runs the Vitest suite (URL state, validation, mappers, Shikimori title matching and more). Every pull request runs typecheck, lint, tests and a production build in GitHub Actions; the build only needs placeholder `DATABASE_URL` / `SESSION_SECRET` values, so no real secrets are involved.
 
 ## 🌙 A Note from the Background Art
 
