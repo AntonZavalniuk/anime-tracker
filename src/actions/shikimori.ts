@@ -5,7 +5,11 @@ import { Temporal } from "temporal-polyfill";
 
 import { verifySession } from "@/lib/dal";
 import { db } from "../prisma/db";
-import { toActionResult, type ActionResult } from "@/lib/action-result";
+import {
+  ExpectedError,
+  toActionResult,
+  type ActionResult,
+} from "@/lib/action-result";
 import { AnimeIdSchema, parseOrThrow } from "@/validation-schemas/anime";
 
 const SHIKIMORI_API_BASE = "https://shikimori.one/api";
@@ -79,17 +83,17 @@ const fetchShikimori = async <T>(
       cache: "no-store",
     });
   } catch {
-    throw new Error(
+    throw new ExpectedError(
       "Could not reach Shikimori. Check your connection and try again.",
     );
   }
 
   if (res.status === 429) {
-    throw new Error("Shikimori rate limit reached. Please try again shortly.");
+    throw new ExpectedError("Shikimori rate limit reached. Please try again shortly.");
   }
 
   if (!res.ok) {
-    throw new Error(`Shikimori request failed (${res.status}).`);
+    throw new ExpectedError(`Shikimori request failed (${res.status}).`);
   }
 
   return (await res.json()) as T;
@@ -176,12 +180,9 @@ const pickBestCandidate = (
   return candidates[0];
 };
 
-export const searchShikimoriAnime = async (
-  query: string,
-): Promise<ShikimoriSearchResult[]> => {
-  await verifySession();
-
-  const trimmed = query.trim();
+// Internal helpers (no session check): callers must verify the session.
+const searchAnime = async (query: string): Promise<ShikimoriSearchResult[]> => {
+  const trimmed = String(query ?? "").trim().slice(0, 200);
   if (trimmed.length < 2) return [];
 
   const raw = await fetchShikimori<ShikimoriApiAnime[]>("/animes", {
@@ -192,18 +193,16 @@ export const searchShikimoriAnime = async (
   return raw.map(normalizeResult);
 };
 
-export const findShikimoriPosterMatch = async (
+const findPosterMatch = async (
   title: string,
   season: number,
 ): Promise<ShikimoriSearchResult | null> => {
-  await verifySession();
-
-  const cleanTitle = title.trim();
+  const cleanTitle = String(title ?? "").trim();
   if (!cleanTitle) return null;
 
-  const targetSeason = Math.max(1, Math.round(season) || 1);
+  const targetSeason = Math.max(1, Math.round(Number(season)) || 1);
 
-  const candidates = await searchShikimoriAnime(cleanTitle);
+  const candidates = await searchAnime(cleanTitle);
   const filtered = candidates.filter(
     (c) =>
       isLikelyMatch(c.title, cleanTitle) ||
@@ -213,6 +212,23 @@ export const findShikimoriPosterMatch = async (
 
   return pickBestCandidate(pool, targetSeason);
 };
+
+export const searchShikimoriAnime = async (
+  query: string,
+): Promise<ActionResult<ShikimoriSearchResult[]>> =>
+  toActionResult(async () => {
+    await verifySession();
+    return searchAnime(query);
+  });
+
+export const findShikimoriPosterMatch = async (
+  title: string,
+  season: number,
+): Promise<ActionResult<ShikimoriSearchResult | null>> =>
+  toActionResult(async () => {
+    await verifySession();
+    return findPosterMatch(title, season);
+  });
 
 /**
  * Syncs posters for a small chunk of the user's anime without a poster.
@@ -250,7 +266,7 @@ export const syncPostersChunk = async (
       if (after || index > 0) await sleep(SYNC_REQUEST_DELAY_MS);
 
       try {
-        const match = await findShikimoriPosterMatch(anime.title, anime.season);
+        const match = await findPosterMatch(anime.title, anime.season);
         if (match?.posterUrl) {
           await db.orm.public.Anime.where({ id: anime.id, userId }).update({
             posterUrl: match.posterUrl,

@@ -21,6 +21,7 @@ import { exportAnimeList, importAnimeList } from "@/actions/anime";
 import type { AnimeStatus, ImportAnimeInput } from "@/types/anime";
 import { useAnimeActions, useAnimeFilter } from "@/context/anime-context";
 import { unwrapActionResult } from "@/lib/action-result";
+import { getErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 type ExportImportDialogProps = {
@@ -185,7 +186,7 @@ export const ExportImportDialog = ({
     } catch (err) {
       setStatusMessage({
         type: "error",
-        text: err instanceof Error ? err.message : "Failed to export data",
+        text: getErrorMessage(err, "Failed to export data"),
       });
     } finally {
       setIsExporting(false);
@@ -252,7 +253,7 @@ export const ExportImportDialog = ({
     } catch (err) {
       setStatusMessage({
         type: "error",
-        text: err instanceof Error ? err.message : "Invalid or unsupported file format",
+        text: getErrorMessage(err, "Invalid or unsupported file format"),
       });
     } finally {
       setIsImporting(false);
