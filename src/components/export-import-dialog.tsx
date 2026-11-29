@@ -1,9 +1,12 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { Dialog } from "@base-ui/react/dialog";
+import { AppDialog } from "@/components/ui/dialog";
 import {
-  X,
+  SegmentedControl,
+  type SegmentedOption,
+} from "@/components/ui/segmented-control";
+import {
   ArrowUpDown,
   Download,
   Upload,
@@ -34,10 +37,17 @@ type PendingImportFile = {
 
 type RawRow = Record<string, unknown>;
 
-const FORMAT_OPTIONS: { value: FileFormat; label: string; icon: typeof FileJson }[] = [
+const FORMAT_OPTIONS: SegmentedOption<FileFormat>[] = [
   { value: "json", label: "JSON", icon: FileJson },
   { value: "csv", label: "CSV", icon: FileText },
   { value: "excel", label: "Excel", icon: FileSpreadsheet },
+];
+
+type DuplicateMode = "skip" | "overwrite";
+
+const DUPLICATE_MODE_OPTIONS: SegmentedOption<DuplicateMode>[] = [
+  { value: "skip", label: "Skip duplicates" },
+  { value: "overwrite", label: "Overwrite" },
 ];
 
 const formatFromFileName = (fileName: string): FileFormat => {
@@ -118,7 +128,7 @@ export const ExportImportDialog = ({
   const [activeTab, setActiveTab] = useState<"export" | "import">("export");
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
-  const [duplicateMode, setDuplicateMode] = useState<"skip" | "overwrite">("skip");
+  const [duplicateMode, setDuplicateMode] = useState<DuplicateMode>("skip");
   const [exportFormat, setExportFormat] = useState<FileFormat>("json");
   const [importFile, setImportFile] = useState<PendingImportFile | null>(null);
   const [importFileName, setImportFileName] = useState("");
@@ -250,209 +260,162 @@ export const ExportImportDialog = ({
   };
 
   return (
-    <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200" />
-        <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border/60 bg-card/95 p-6 shadow-2xl backdrop-blur-xl transition-all duration-200 animate-in fade-in zoom-in-95">
-          <div className="flex items-center justify-between pb-4 border-b border-border/50">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-500">
-                <ArrowUpDown className="h-4 w-4" />
-              </div>
-              <Dialog.Title className="text-base font-bold tracking-tight">
-                Export / Import
-              </Dialog.Title>
-            </div>
-            <Dialog.Close
-              onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <X className="h-4 w-4" />
-            </Dialog.Close>
-          </div>
+    <AppDialog
+      open={isOpen}
+      onClose={onClose}
+      size="md"
+      icon={ArrowUpDown}
+      title="Export / Import"
+    >
 
-          {/* Tabs */}
-          <div className="mt-4 flex rounded-xl border border-border/60 bg-background/50 p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("export");
-                setStatusMessage(null);
-              }}
-              className={cn(
-                "flex-1 rounded-lg py-1.5 text-xs font-medium transition-all",
-                activeTab === "export"
-                  ? "bg-accent text-foreground shadow-xs font-semibold"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              Export
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("import");
-                setStatusMessage(null);
-              }}
-              className={cn(
-                "flex-1 rounded-lg py-1.5 text-xs font-medium transition-all",
-                activeTab === "import"
-                  ? "bg-accent text-foreground shadow-xs font-semibold"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              Import
-            </button>
-          </div>
-
-          {statusMessage && (
-            <div
-              className={cn(
-                "mt-4 flex items-center gap-2 rounded-xl border p-3 text-xs font-medium",
-                statusMessage.type === "success"
-                  ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "border-destructive/20 bg-destructive/10 text-destructive",
-              )}
-            >
-              {statusMessage.type === "success" ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-              ) : (
-                <AlertCircle className="h-4 w-4 shrink-0" />
-              )}
-              <span>{statusMessage.text}</span>
-            </div>
+      {/* Tabs */}
+      <div className="mt-4 flex rounded-xl border border-border/60 bg-background/50 p-1">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab("export");
+            setStatusMessage(null);
+          }}
+          className={cn(
+            "flex-1 rounded-lg py-1.5 text-xs font-medium transition-all",
+            activeTab === "export"
+              ? "bg-accent text-foreground shadow-xs font-semibold"
+              : "text-muted-foreground hover:text-foreground",
           )}
+        >
+          Export
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab("import");
+            setStatusMessage(null);
+          }}
+          className={cn(
+            "flex-1 rounded-lg py-1.5 text-xs font-medium transition-all",
+            activeTab === "import"
+              ? "bg-accent text-foreground shadow-xs font-semibold"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          Import
+        </button>
+      </div>
 
-          {activeTab === "export" ? (
-            <div className="mt-5 space-y-4">
-              <div className="rounded-xl border border-border/60 bg-background/40 p-4">
-                <p className="text-xs text-muted-foreground">
-                  Download all your tracked anime (currently{" "}
-                  <span className="font-semibold text-foreground">
-                    {totalCount}
-                  </span>{" "}
-                  titles) as a backup file.
-                </p>
-              </div>
-
-              {/* Format selector */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">
-                  File format
-                </label>
-                <div className="flex gap-2">
-                  {FORMAT_OPTIONS.map(({ value, label, icon: Icon }) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setExportFormat(value)}
-                      className={cn(
-                        "flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-border/60 py-2 text-xs font-medium transition-all",
-                        exportFormat === value
-                          ? "border-indigo-500/50 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-semibold"
-                          : "text-muted-foreground hover:bg-accent",
-                      )}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleExport}
-                disabled={isExporting || totalCount === 0}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 px-4 py-2.5 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 transition-all hover:from-indigo-500 hover:to-purple-500 active:scale-95 disabled:opacity-60 cursor-pointer"
-              >
-                {isExporting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Download className="h-4 w-4" />
-                )}
-                <span>
-                  Download{" "}
-                  {FORMAT_OPTIONS.find((f) => f.value === exportFormat)?.label}{" "}
-                  Backup
-                </span>
-              </button>
-            </div>
+      {statusMessage && (
+        <div
+          className={cn(
+            "mt-4 flex items-center gap-2 rounded-xl border p-3 text-xs font-medium",
+            statusMessage.type === "success"
+              ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+              : "border-destructive/20 bg-destructive/10 text-destructive",
+          )}
+        >
+          {statusMessage.type === "success" ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
           ) : (
-            <div className="mt-4 space-y-4">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,.csv,.xlsx,.xls,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-background/30 p-4 text-center transition-colors hover:border-indigo-500/60 hover:bg-indigo-500/5"
-              >
-                <Upload className="h-6 w-6 text-muted-foreground" />
-                <span className="mt-2 text-xs font-medium text-foreground">
-                  {importFileName
-                    ? importFileName
-                    : "Select JSON, CSV, or Excel file to import"}
-                </span>
-                <span className="text-[11px] text-muted-foreground">
-                  Click to browse files
-                </span>
-              </div>
-
-              {/* Duplicate Handling */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">
-                  Duplicates strategy
-                </label>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDuplicateMode("skip")}
-                    className={cn(
-                      "flex-1 rounded-xl border border-border/60 py-2 text-xs font-medium transition-all",
-                      duplicateMode === "skip"
-                        ? "border-indigo-500/50 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-semibold"
-                        : "text-muted-foreground hover:bg-accent",
-                    )}
-                  >
-                    Skip duplicates
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDuplicateMode("overwrite")}
-                    className={cn(
-                      "flex-1 rounded-xl border border-border/60 py-2 text-xs font-medium transition-all",
-                      duplicateMode === "overwrite"
-                        ? "border-indigo-500/50 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-semibold"
-                        : "text-muted-foreground hover:bg-accent",
-                    )}
-                  >
-                    Overwrite
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleImport}
-                disabled={isImporting || !importFile}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 px-4 py-2.5 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 transition-all hover:from-indigo-500 hover:to-purple-500 active:scale-95 disabled:opacity-60 cursor-pointer"
-              >
-                {isImporting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <FileText className="h-4 w-4" />
-                )}
-                <span>Import Titles</span>
-              </button>
-            </div>
+            <AlertCircle className="h-4 w-4 shrink-0" />
           )}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+          <span>{statusMessage.text}</span>
+        </div>
+      )}
+
+      {activeTab === "export" ? (
+        <div className="mt-5 space-y-4">
+          <div className="rounded-xl border border-border/60 bg-background/40 p-4">
+            <p className="text-xs text-muted-foreground">
+              Download all your tracked anime (currently{" "}
+              <span className="font-semibold text-foreground">
+                {totalCount}
+              </span>{" "}
+              titles) as a backup file.
+            </p>
+          </div>
+
+          {/* Format selector */}
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground">
+              File format
+            </p>
+            <SegmentedControl
+              aria-label="File format"
+              options={FORMAT_OPTIONS}
+              value={exportFormat}
+              onChange={setExportFormat}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={isExporting || totalCount === 0}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 px-4 py-2.5 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 transition-all hover:from-indigo-500 hover:to-purple-500 active:scale-95 disabled:opacity-60 cursor-pointer"
+          >
+            {isExporting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            <span>
+              Download{" "}
+              {FORMAT_OPTIONS.find((f) => f.value === exportFormat)?.label}{" "}
+              Backup
+            </span>
+          </button>
+        </div>
+      ) : (
+        <div className="mt-4 space-y-4">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,.csv,.xlsx,.xls,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+
+          <div
+            onClick={() => fileInputRef.current?.click()}
+            className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-background/30 p-4 text-center transition-colors hover:border-indigo-500/60 hover:bg-indigo-500/5"
+          >
+            <Upload className="h-6 w-6 text-muted-foreground" />
+            <span className="mt-2 text-xs font-medium text-foreground">
+              {importFileName
+                ? importFileName
+                : "Select JSON, CSV, or Excel file to import"}
+            </span>
+            <span className="text-[11px] text-muted-foreground">
+              Click to browse files
+            </span>
+          </div>
+
+          {/* Duplicate Handling */}
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground">
+              Duplicates strategy
+            </p>
+            <SegmentedControl
+              aria-label="Duplicates strategy"
+              options={DUPLICATE_MODE_OPTIONS}
+              value={duplicateMode}
+              onChange={setDuplicateMode}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleImport}
+            disabled={isImporting || !importFile}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 px-4 py-2.5 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 transition-all hover:from-indigo-500 hover:to-purple-500 active:scale-95 disabled:opacity-60 cursor-pointer"
+          >
+            {isImporting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <FileText className="h-4 w-4" />
+            )}
+            <span>Import Titles</span>
+          </button>
+        </div>
+      )}
+    </AppDialog>
   );
 };

@@ -8,7 +8,6 @@ type AnimeStatusBadgeProps = {
   className?: string;
 };
 
-
 export const AnimeStatusBadge = ({
   status,
   variant = "badge",

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Dialog } from "@base-ui/react/dialog";
+import { AppDialog } from "@/components/ui/dialog";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { X, Loader2, Sparkles, Film, Search, Image as ImageIcon } from "lucide-react";
 import { useAnimeActions } from "@/context/anime-context";
 import type {
@@ -15,7 +16,6 @@ import {
 } from "@/actions/shikimori";
 import { ShikimoriSearchCombobox } from "@/components/shikimori-search-combobox";
 import { toast } from "@/lib/toast";
-import { cn } from "@/lib/utils";
 import { ANIME_STATUS_OPTIONS } from "@/constants/anime";
 
 type AnimeDialogProps = {
@@ -314,26 +314,13 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
 
       {/* Status Tabs */}
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-muted-foreground">
-          Status
-        </label>
-        <div className="flex gap-2">
-          {ANIME_STATUS_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setStatus(opt.value)}
-              className={cn(
-                "flex-1 rounded-xl border border-border/60 py-2 text-xs font-medium transition-all",
-                status === opt.value
-                  ? "border-indigo-500/50 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-semibold"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <p className="text-xs font-medium text-muted-foreground">Status</p>
+        <SegmentedControl
+          aria-label="Status"
+          options={ANIME_STATUS_OPTIONS}
+          value={status}
+          onChange={setStatus}
+        />
       </div>
 
       {/* Footer Buttons */}
@@ -367,34 +354,20 @@ export const AnimeDialog = ({ isOpen, onClose, anime }: AnimeDialogProps) => {
   const isEditing = Boolean(anime);
 
   return (
-    <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200" />
-        <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border/60 bg-card/95 p-6 shadow-2xl backdrop-blur-xl transition-all duration-200 animate-in fade-in zoom-in-95">
-          <div className="flex items-center justify-between pb-4 border-b border-border/50">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-500">
-                <Film className="h-4 w-4" />
-              </div>
-              <Dialog.Title className="text-lg font-bold tracking-tight">
-                {isEditing ? "Edit Anime" : "Add New Anime"}
-              </Dialog.Title>
-            </div>
-            <Dialog.Close
-              onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <X className="h-4 w-4" />
-            </Dialog.Close>
-          </div>
+    <AppDialog
+      open={isOpen}
+      onClose={onClose}
+      size="lg"
+      icon={Film}
+      title={isEditing ? "Edit Anime" : "Add New Anime"}
+      titleClassName="text-lg"
+    >
 
-          <AnimeDialogForm
-            key={anime?.id ?? "new"}
-            anime={anime}
-            onClose={onClose}
-          />
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <AnimeDialogForm
+        key={anime?.id ?? "new"}
+        anime={anime}
+        onClose={onClose}
+      />
+    </AppDialog>
   );
 };
