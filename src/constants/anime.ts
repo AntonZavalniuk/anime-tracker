@@ -1,4 +1,9 @@
-import type { AnimeStatus, StatusFilter, TableSettings } from "@/types/anime";
+import type {
+  AnimeSort,
+  AnimeStatus,
+  StatusFilter,
+  TableSettings,
+} from "@/types/anime";
 
 export const ANIME_STATUSES = [
   "AIRING",
@@ -10,6 +15,15 @@ export const VIEW_MODES = ["TABLE", "GRID"] as const;
 
 /** Status tab selected when the app opens */
 export const DEFAULT_STATUS_FILTER: StatusFilter = "AIRING";
+
+export const ANIME_SORTS = ["title", "updated"] as const satisfies readonly AnimeSort[];
+
+export const DEFAULT_SORT: AnimeSort = "title";
+
+export const SORT_OPTIONS: { value: AnimeSort; label: string }[] = [
+  { value: "title", label: "Title" },
+  { value: "updated", label: "Recently updated" },
+];
 
 /** Anime loaded per page of the list */
 export const ANIME_PAGE_SIZE = 25;

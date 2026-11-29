@@ -38,6 +38,8 @@ const EpisodeSaveIndicator = ({ animeId }: { animeId: string }) => {
 
 type AnimeEpisodeStepperProps = {
   animeId: string;
+  /** Used in button labels so screen readers know which anime they change */
+  animeTitle: string;
   episode: number;
   episodes: number;
   onEpisodeChange: (newEpisode: number) => void;
@@ -47,6 +49,7 @@ type AnimeEpisodeStepperProps = {
 
 export const AnimeEpisodeStepper = ({
   animeId,
+  animeTitle,
   episode,
   episodes,
   onEpisodeChange,
@@ -84,7 +87,7 @@ export const AnimeEpisodeStepper = ({
           type="button"
           onClick={handleDecrement}
           disabled={!canDecrement}
-          aria-label="Previous episode"
+          aria-label={`Previous episode of ${animeTitle}`}
           className={cn(
             "flex h-6 w-6 items-center justify-center rounded-md border border-border/60 bg-background/60 text-muted-foreground transition-all hover:border-border hover:bg-accent hover:text-foreground active:scale-95 cursor-pointer",
             !canDecrement &&
@@ -106,7 +109,7 @@ export const AnimeEpisodeStepper = ({
           type="button"
           onClick={handleIncrement}
           disabled={!canIncrement}
-          aria-label="Next episode"
+          aria-label={`Next episode of ${animeTitle}`}
           className={cn(
             "flex h-6 w-6 items-center justify-center rounded-md border border-border/60 bg-background/60 text-muted-foreground transition-all hover:border-border hover:bg-accent hover:text-foreground active:scale-95 cursor-pointer",
             !canIncrement &&

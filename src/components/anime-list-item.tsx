@@ -69,6 +69,7 @@ const AnimeListItemComponent = ({
     <div className="flex shrink-0 items-center gap-3 sm:gap-5">
       <AnimeEpisodeStepper
         animeId={item.id}
+        animeTitle={item.title}
         episode={item.episode}
         episodes={item.episodes}
         onEpisodeChange={(newEp) => onEpisodeChange(item.id, newEp)}
@@ -81,7 +82,8 @@ const AnimeListItemComponent = ({
           type="button"
           onClick={() => onEdit(item)}
           title="Edit anime"
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-all hover:bg-accent hover:text-foreground active:scale-95 cursor-pointer"
+          aria-label={`Edit ${item.title}`}
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-all hover:bg-accent hover:text-foreground active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50"
         >
           <Pencil className="h-4 w-4" />
         </button>
@@ -90,7 +92,8 @@ const AnimeListItemComponent = ({
           type="button"
           onClick={() => onDelete(item)}
           title="Delete anime"
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-all hover:bg-destructive/10 hover:text-destructive active:scale-95 cursor-pointer"
+          aria-label={`Delete ${item.title}`}
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-all hover:bg-destructive/10 hover:text-destructive active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50"
         >
           <Trash2 className="h-4 w-4" />
         </button>

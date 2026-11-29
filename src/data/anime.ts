@@ -5,7 +5,7 @@ import { and, or } from "@prisma/orm-postgres/orm-client";
 
 import { db } from "@/prisma/db";
 import { AnimeStatusSchema, parseOrThrow } from "@/validation-schemas/anime";
-import { ANIME_PAGE_SIZE } from "@/constants/anime";
+import { ANIME_PAGE_SIZE, DEFAULT_SORT } from "@/constants/anime";
 import { toFilterableAnime } from "@/lib/anime-mappers";
 import type {
   AnimeBatchResult,
@@ -52,6 +52,7 @@ export const getAnimeBatch = async (
     limit = ANIME_PAGE_SIZE,
     status = "ALL",
     query = "",
+    sort = DEFAULT_SORT,
   }: GetAnimeBatchParams = {},
 ): Promise<AnimeBatchResult> => {
   offset = Math.max(0, Math.floor(Number(offset) || 0));
@@ -76,7 +77,12 @@ export const getAnimeBatch = async (
 
     return and(...conditions);
   })
-    .orderBy((m) => m.title.asc())
+    .orderBy(
+      sort === "updated"
+        ? // id keeps the order stable between pages when timestamps tie
+          [(m) => m.updatedAt.desc(), (m) => m.id.asc()]
+        : [(m) => m.title.asc(), (m) => m.id.asc()],
+    )
     .offset(offset)
     .limit(limit + 1)
     .all();

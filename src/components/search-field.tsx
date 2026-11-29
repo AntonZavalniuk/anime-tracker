@@ -3,7 +3,7 @@
 import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useEffect, useRef } from "react";
-import { isTypingTarget } from "@/lib/dom";
+import { isTypingTarget, useIsMac } from "@/lib/dom";
 
 interface SearchFieldProps {
   value: string;
@@ -12,6 +12,7 @@ interface SearchFieldProps {
 
 export const SearchField = ({ value, onChange }: SearchFieldProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
+  const isMac = useIsMac();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -41,20 +42,27 @@ export const SearchField = ({ value, onChange }: SearchFieldProps) => {
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder="Search by title or original title..."
+        aria-label="Search anime"
+        aria-keyshortcuts={isMac ? "Meta+K /" : "Control+K /"}
         className="h-12 w-full rounded-xl border-border/70 bg-card/60 pl-10 pr-20 text-sm shadow-sm backdrop-blur-md transition-all focus:border-indigo-500/80 focus:bg-background focus:ring-4 focus:ring-indigo-500/15"
       />
       <div className="absolute inset-y-0 right-0 flex items-center pr-3 gap-1">
         {value ? (
           <button
-            onClick={() => onChange("")}
-            className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+            type="button"
+            onClick={() => {
+              onChange("");
+              inputRef.current?.focus();
+            }}
+            className="cursor-pointer rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
             title="Clear"
+            aria-label="Clear search"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         ) : (
           <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded border border-border/80 bg-muted/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
-            <span className="text-[9px]">⌘</span>k
+            {isMac ? <span className="text-[9px]">⌘</span> : "Ctrl "}K
           </kbd>
         )}
       </div>

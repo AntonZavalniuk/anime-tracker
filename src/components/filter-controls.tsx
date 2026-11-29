@@ -20,19 +20,38 @@ const SEARCH_DEBOUNCE_MS = 300;
  */
 const DebouncedSearchField = () => {
   const { setSearchQuery } = useAnimeActions();
-  const [query, setQuery] = useState("");
+  const { searchQuery: urlQuery } = useAnimeFilter();
+
+  const [query, setQuery] = useState(urlQuery);
+  // Last value this field sent to the URL
+  const [sentQuery, setSentQuery] = useState(urlQuery);
+  const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
+
+  // The URL changed from elsewhere (back/forward, "Clear search" button):
+  // show that value. Our own updates are ignored so typing is never undone.
+  if (urlQuery !== prevUrlQuery) {
+    setPrevUrlQuery(urlQuery);
+    if (urlQuery !== sentQuery) {
+      setQuery(urlQuery);
+      setSentQuery(urlQuery);
+    }
+  }
 
   useEffect(() => {
-    const timer = setTimeout(() => setSearchQuery(query), SEARCH_DEBOUNCE_MS);
+    if (query === sentQuery) return;
+    const timer = setTimeout(() => {
+      setSentQuery(query);
+      setSearchQuery(query);
+    }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [query, setSearchQuery]);
+  }, [query, sentQuery, setSearchQuery]);
 
   return <SearchField value={query} onChange={setQuery} />;
 };
 
 export const FilterControls = () => {
-  const { status, statusCounts } = useAnimeFilter();
-  const { setStatus } = useAnimeActions();
+  const { status, statusCounts, sort } = useAnimeFilter();
+  const { setStatus, setSort } = useAnimeActions();
   const { viewMode, setViewMode } = useTableSettings();
 
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -51,6 +70,8 @@ export const FilterControls = () => {
         status={status}
         onStatusChange={setStatus}
         statusCounts={statusCounts}
+        sort={sort}
+        onSortChange={setSort}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         onOpenAdd={() => setIsAddOpen(true)}

@@ -13,7 +13,9 @@ import {
   type ReactNode,
 } from "react";
 import { createId } from "@paralleldrive/cuid2";
+import { useSearchParams } from "next/navigation";
 import type {
+  AnimeSort,
   StatusFilter,
   FilterableAnime,
   AnimeCounts,
@@ -27,7 +29,14 @@ import {
   deleteAnime,
 } from "@/actions/anime";
 import { updateTableSettings } from "@/actions/table-settings";
-import { ANIME_PAGE_SIZE, DEFAULT_STATUS_FILTER } from "@/constants/anime";
+import { ANIME_PAGE_SIZE } from "@/constants/anime";
+import {
+  DEFAULT_LIST_URL_STATE,
+  listStateKey,
+  parseListUrlState,
+  toListSearch,
+  type ListUrlState,
+} from "@/lib/list-url-state";
 import { fetchAnimeBatch, fetchAnimeCounts } from "@/lib/anime-api";
 import { toast } from "@/lib/toast";
 import { getErrorMessage } from "@/lib/errors";
@@ -62,6 +71,8 @@ type AnimeListContextValue = {
 /** Changes only on filter switch or add/delete/status change, not per episode click. */
 type AnimeFilterContextValue = {
   status: StatusFilter;
+  searchQuery: string;
+  sort: AnimeSort;
   statusCounts: AnimeCounts;
   totalCount: number;
 };
@@ -73,6 +84,7 @@ type AnimeActionsContextValue = {
   setStatus: (status: StatusFilter) => void;
   /** Already-debounced search query */
   setSearchQuery: (query: string) => void;
+  setSort: (sort: AnimeSort) => void;
   addAnime: (input: UpdateAnimeInput) => Promise<void>;
   updateAnime: (id: string, input: UpdateAnimeInput) => Promise<void>;
   deleteAnime: (id: string) => Promise<void>;
@@ -153,8 +165,13 @@ export const AnimeProvider = ({
     initialBatch.nextOffset,
   );
 
-  const [status, setStatus] = useState<StatusFilter>(DEFAULT_STATUS_FILTER);
-  const [searchQuery, setSearchQuery] = useState("");
+  // Status, search and sort live in the URL (?status=&q=&sort=), so they
+  // survive reloads, work with back/forward and can be shared as a link.
+  const searchParams = useSearchParams();
+  const { status, query: searchQuery, sort } = useMemo(
+    () => parseListUrlState(searchParams),
+    [searchParams],
+  );
 
   const [counts, setCounts] = useState<AnimeCounts>(initialCounts);
   const [viewMode, setViewModeState] = useState<ViewMode>(
@@ -247,13 +264,51 @@ export const AnimeProvider = ({
   );
 
   // Latest state for callbacks that must keep a stable identity
-  const latest = useRef({ items, status, searchQuery, hasMore, nextOffset });
+  const latest = useRef({
+    items,
+    status,
+    searchQuery,
+    sort,
+    hasMore,
+    nextOffset,
+  });
   useEffect(() => {
-    latest.current = { items, status, searchQuery, hasMore, nextOffset };
-  }, [items, status, searchQuery, hasMore, nextOffset]);
+    latest.current = { items, status, searchQuery, sort, hasMore, nextOffset };
+  }, [items, status, searchQuery, sort, hasMore, nextOffset]);
 
-  // Track initial render to skip re-fetching what was already provided via initialBatch
+  // The server renders the first page for the default filters; skip fetching
+  // it again on mount unless the URL asks for something else.
   const isFirstMount = useRef(true);
+
+  /** Writes list filters to the URL; useSearchParams then re-renders us. */
+  const updateListUrl = useCallback(
+    (patch: Partial<ListUrlState>, mode: "push" | "replace") => {
+      const current = parseListUrlState(
+        new URLSearchParams(window.location.search),
+      );
+      const next = { ...current, ...patch };
+      if (listStateKey(next) === listStateKey(current)) return;
+      const url = `${window.location.pathname}${toListSearch(next)}`;
+      if (mode === "push") window.history.pushState(null, "", url);
+      else window.history.replaceState(null, "", url);
+    },
+    [],
+  );
+
+  // Status and sort are deliberate choices (back button returns to them);
+  // typing in search replaces the entry instead of adding one per pause.
+  const setStatus = useCallback(
+    (next: StatusFilter) => updateListUrl({ status: next }, "push"),
+    [updateListUrl],
+  );
+  const setSort = useCallback(
+    (next: AnimeSort) => updateListUrl({ sort: next }, "push"),
+    [updateListUrl],
+  );
+  const setSearchQuery = useCallback(
+    (next: string) => updateListUrl({ query: next }, "replace"),
+    [updateListUrl],
+  );
 
   // Incremented whenever the list is replaced (filter change / refresh).
   // Responses that belong to an older list are ignored, and the previous
@@ -303,14 +358,17 @@ export const AnimeProvider = ({
   useEffect(() => {
     if (isFirstMount.current) {
       isFirstMount.current = false;
-      return;
+      const isDefault =
+        listStateKey({ status, query: searchQuery, sort }) ===
+        listStateKey(DEFAULT_LIST_URL_STATE);
+      if (isDefault) return;
     }
 
     const { requestId, signal } = startListRequest();
     setIsLoading(true);
 
     fetchAnimeBatch(
-      { offset: 0, limit: ANIME_PAGE_SIZE, status, query: searchQuery },
+      { offset: 0, limit: ANIME_PAGE_SIZE, status, query: searchQuery, sort },
       signal,
     )
       .then((res) => {
@@ -328,11 +386,12 @@ export const AnimeProvider = ({
           setIsLoading(false);
         }
       });
-  }, [status, searchQuery, startListRequest]);
+  }, [status, searchQuery, sort, startListRequest]);
 
   // Infinite scroll loader
   const loadMore = useCallback(async () => {
-    const { hasMore, nextOffset, items, status, searchQuery } = latest.current;
+    const { hasMore, nextOffset, items, status, searchQuery, sort } =
+      latest.current;
     if (!hasMore || isLoadingMoreRef.current) return;
 
     // Remember which list this page belongs to; if the filter changes while
@@ -348,6 +407,7 @@ export const AnimeProvider = ({
           limit: ANIME_PAGE_SIZE,
           status,
           query: searchQuery,
+          sort,
         },
         signal,
       );
@@ -373,13 +433,19 @@ export const AnimeProvider = ({
 
   // Refresh entire list
   const refreshList = useCallback(async () => {
-    const { status, searchQuery } = latest.current;
+    const { status, searchQuery, sort } = latest.current;
     const { requestId, signal } = startListRequest();
     setIsLoading(true);
     try {
       const [batch, newCounts] = await Promise.all([
         fetchAnimeBatch(
-          { offset: 0, limit: ANIME_PAGE_SIZE, status, query: searchQuery },
+          {
+            offset: 0,
+            limit: ANIME_PAGE_SIZE,
+            status,
+            query: searchQuery,
+            sort,
+          },
           signal,
         ),
         fetchAnimeCounts(signal),
@@ -572,6 +638,49 @@ export const AnimeProvider = ({
     ],
   );
 
+  // Episode change + a one-click "mark as completed" when the last episode
+  // of a title that isn't completed yet is reached.
+  const handleUpdateEpisode = useCallback(
+    (id: string, newEpisode: number) => {
+      const item = latest.current.items.find((i) => i.id === id);
+      updateEpisode(id, newEpisode);
+      if (!item) return;
+
+      const toastId = `complete-${id}`;
+      const reachedEnd =
+        item.episodes > 0 &&
+        newEpisode >= item.episodes &&
+        item.episode < item.episodes;
+
+      if (reachedEnd && item.status !== "COMPLETED") {
+        toast(`Finished “${item.title}”?`, {
+          id: toastId,
+          description: "You've reached the last episode.",
+          duration: 8000,
+          action: {
+            label: "Mark completed",
+            onClick: () => {
+              handleUpdateAnime(id, {
+                title: item.title,
+                originalTitle: item.originalTitle,
+                posterUrl: item.posterUrl,
+                season: item.season,
+                episode: newEpisode,
+                episodes: item.episodes,
+                status: "COMPLETED",
+              }).catch(() => {
+                // The error toast is shown by handleUpdateAnime
+              });
+            },
+          },
+        });
+      } else if (newEpisode < item.episodes) {
+        toast.dismiss(toastId);
+      }
+    },
+    [updateEpisode, handleUpdateAnime],
+  );
+
   const listValue = useMemo<AnimeListContextValue>(
     () => ({
       animeList: optimisticItems,
@@ -585,10 +694,12 @@ export const AnimeProvider = ({
   const filterValue = useMemo<AnimeFilterContextValue>(
     () => ({
       status,
+      searchQuery,
+      sort,
       statusCounts: optimisticCounts,
       totalCount: optimisticCounts.ALL,
     }),
-    [status, optimisticCounts],
+    [status, searchQuery, sort, optimisticCounts],
   );
 
   const actionsValue = useMemo<AnimeActionsContextValue>(
@@ -597,18 +708,22 @@ export const AnimeProvider = ({
       refreshList,
       setStatus,
       setSearchQuery,
+      setSort,
       addAnime: handleAddAnime,
       updateAnime: handleUpdateAnime,
       deleteAnime: handleDeleteAnime,
-      updateEpisode,
+      updateEpisode: handleUpdateEpisode,
     }),
     [
       loadMore,
       refreshList,
+      setStatus,
+      setSearchQuery,
+      setSort,
       handleAddAnime,
       handleUpdateAnime,
       handleDeleteAnime,
-      updateEpisode,
+      handleUpdateEpisode,
     ],
   );
 

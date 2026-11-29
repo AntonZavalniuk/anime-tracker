@@ -53,12 +53,13 @@ const AnimeGridCardComponent = ({
       </div>
 
       {/* Action Buttons (Edit / Delete) */}
-      <div className="absolute right-2.5 bottom-16 z-10 flex items-center gap-1.5 opacity-90 transition-opacity group-hover:opacity-100">
+      <div className="absolute right-2.5 bottom-16 z-10 flex items-center gap-1.5 opacity-90 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
         <button
           type="button"
           onClick={() => onEdit(item)}
           title="Edit anime"
-          className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-black/70 text-white/90 shadow-md transition-all hover:bg-black/90 hover:text-white active:scale-95"
+          aria-label={`Edit ${item.title}`}
+          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/20 bg-black/70 text-white/90 shadow-md transition-all hover:bg-black/90 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
         >
           <Pencil className="h-3.5 w-3.5" />
         </button>
@@ -67,7 +68,8 @@ const AnimeGridCardComponent = ({
           type="button"
           onClick={() => onDelete(item)}
           title="Delete anime"
-          className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-black/70 text-white/90 shadow-md transition-all hover:bg-destructive hover:text-white active:scale-95"
+          aria-label={`Delete ${item.title}`}
+          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/20 bg-black/70 text-white/90 shadow-md transition-all hover:bg-destructive hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>
@@ -96,6 +98,7 @@ const AnimeGridCardComponent = ({
     <div className="flex flex-col items-center justify-center border-t border-border/40 bg-card/90 p-2.5 dark:bg-card/70">
       <AnimeEpisodeStepper
         animeId={item.id}
+        animeTitle={item.title}
         episode={item.episode}
         episodes={item.episodes}
         onEpisodeChange={(newEp) => onEpisodeChange(item.id, newEp)}
