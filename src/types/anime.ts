@@ -5,6 +5,9 @@ export type AnimeStatus = Models.public_Anime["status"];
 /** A status tab: one status or every anime */
 export type StatusFilter = AnimeStatus | "ALL";
 
+/** List order: alphabetical, or most recently changed first */
+export type AnimeSort = "title" | "updated";
+
 export type ViewMode = Models.public_TableSettings["viewMode"];
 
 /** The anime fields the UI works with */
@@ -26,6 +29,7 @@ export type GetAnimeBatchParams = {
   limit?: number;
   status?: StatusFilter;
   query?: string;
+  sort?: AnimeSort;
 };
 
 export type AnimeBatchResult = {
