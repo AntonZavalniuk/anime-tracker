@@ -1,8 +1,11 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import { verifySession } from "@/lib/dal";
 import { getAnimeBatch, getAnimeCounts } from "@/data/anime";
 import { getTableSettings } from "@/data/table-settings";
-import { ANIME_PAGE_SIZE, DEFAULT_STATUS_FILTER } from "@/constants/anime";
+import { ANIME_PAGE_SIZE } from "@/constants/anime";
+import { LIST_SEARCH_HEADER } from "@/constants";
+import { parseListUrlState } from "@/lib/list-url-state";
 import { AnimeProvider } from "@/context/anime-context";
 import { Navbar, NavbarFallback } from "@/components/navbar";
 import { ScrollToTopButton } from "@/components/scroll-to-top-button";
@@ -15,11 +18,19 @@ const ProtectedLayoutContent = async ({
 }) => {
   const { userId } = await verifySession();
 
+  // Filters from the URL (?status=&q=&sort=), forwarded by the proxy, so a
+  // shared or reloaded link gets the right first page without a refetch.
+  const listState = parseListUrlState(
+    new URLSearchParams((await headers()).get(LIST_SEARCH_HEADER) ?? ""),
+  );
+
   const [initialBatch, counts, tableSettings] = await Promise.all([
     getAnimeBatch(userId, {
       offset: 0,
       limit: ANIME_PAGE_SIZE,
-      status: DEFAULT_STATUS_FILTER,
+      status: listState.status,
+      query: listState.query,
+      sort: listState.sort,
     }),
     getAnimeCounts(userId),
     getTableSettings(userId),
@@ -29,6 +40,7 @@ const ProtectedLayoutContent = async ({
     <AnimeProvider
       initialBatch={initialBatch}
       initialCounts={counts}
+      initialListState={listState}
       initialTableSettings={{
         viewMode: tableSettings.viewMode,
         showOriginalTitle: tableSettings.showOriginalTitle,
