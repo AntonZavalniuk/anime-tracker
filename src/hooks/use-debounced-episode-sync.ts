@@ -26,6 +26,8 @@ type UseDebouncedEpisodeSyncOptions = {
   getItems: () => FilterableAnime[];
   setItems: Dispatch<SetStateAction<FilterableAnime[]>>;
   startTransition: TransitionStartFunction;
+  /** Called once an episode change has been saved on the server */
+  onSaved?: (id: string) => void;
 };
 
 /**
@@ -38,6 +40,7 @@ export const useDebouncedEpisodeSync = ({
   getItems,
   setItems,
   startTransition,
+  onSaved,
 }: UseDebouncedEpisodeSyncOptions) => {
   const [saveStatus] = useState(createEpisodeSaveStatusStore);
 
@@ -120,6 +123,7 @@ export const useDebouncedEpisodeSync = ({
             latestEpisodes.current.delete(id);
             originalEpisodes.current.delete(id);
             markSaved(id);
+            onSaved?.(id);
           }
         } catch (err) {
           toast.error(
@@ -135,7 +139,7 @@ export const useDebouncedEpisodeSync = ({
         }
       });
     },
-    [saveStatus, startTransition, markSaved, setEpisodeLocally],
+    [saveStatus, startTransition, markSaved, setEpisodeLocally, onSaved],
   );
 
   const updateEpisode = useCallback(
