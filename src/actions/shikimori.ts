@@ -1,18 +1,19 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { and } from "@prisma/orm-postgres/orm-client";
 import { Temporal } from "temporal-polyfill";
 
 import { verifySession } from "@/lib/dal";
 import { db } from "../prisma/db";
-import { getMyAnimeList } from "./anime";
+import { toActionResult, type ActionResult } from "@/lib/action-result";
+import { AnimeIdSchema, parseOrThrow } from "@/validation-schemas/anime";
 
 const SHIKIMORI_API_BASE = "https://shikimori.one/api";
 const SHIKIMORI_IMAGE_ORIGIN = "https://shikimori.io";
 const USER_AGENT = process.env.SHIKIMORI_USER_AGENT || "AnimeTrackerApp";
 const SEARCH_LIMIT = 15;
 const SYNC_REQUEST_DELAY_MS = 300;
-const SYNC_BATCH_LIMIT = 40;
+const SYNC_CHUNK_SIZE = 5;
 
 type ShikimoriApiAnime = {
   id: number;
@@ -46,12 +47,15 @@ export type ShikimoriSearchResult = {
   kind: string;
 };
 
-export type SyncPostersResult = {
-  total: number;
+export type SyncPostersChunkResult = {
+  attempted: number;
   synced: number;
   notFound: number;
   failed: number;
+  /** Anime without a poster after this chunk */
   remaining: number;
+  /** Pass to the next call; null when there is nothing left */
+  nextCursor: string | null;
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -210,45 +214,72 @@ export const findShikimoriPosterMatch = async (
   return pickBestCandidate(pool, targetSeason);
 };
 
-export const syncAllPosters = async (): Promise<SyncPostersResult> => {
-  const { userId } = await verifySession();
+/**
+ * Syncs posters for a small chunk of the user's anime without a poster.
+ * The client calls it repeatedly with `nextCursor`, so no single request runs
+ * for long and progress can be shown between chunks.
+ */
+export const syncPostersChunk = async (
+  cursor: string | null = null,
+): Promise<ActionResult<SyncPostersChunkResult>> =>
+  toActionResult(async () => {
+    const { userId } = await verifySession();
+    const after = cursor ? parseOrThrow(AnimeIdSchema, cursor) : null;
 
-  const all = await getMyAnimeList();
-  const missing = all.filter((a) => !a.posterUrl);
-  const targets = missing.slice(0, SYNC_BATCH_LIMIT);
+    // Ordered by id so the cursor also skips titles that were not found
+    const withoutPosterAfter = (afterId: string | null) =>
+      db.orm.public.Anime.where((m) =>
+        and(
+          m.userId.eq(userId),
+          m.posterUrl.isNull(),
+          ...(afterId ? [m.id.gt(afterId)] : []),
+        ),
+      );
 
-  let synced = 0;
-  let notFound = 0;
-  let failed = 0;
+    const targets = await withoutPosterAfter(after)
+      .orderBy((m) => m.id.asc())
+      .limit(SYNC_CHUNK_SIZE)
+      .all();
 
-  for (const anime of targets) {
-    try {
-      const match = await findShikimoriPosterMatch(anime.title, anime.season);
-      if (match?.posterUrl) {
-        await db.orm.public.Anime.where({ id: anime.id, userId }).update({
-          posterUrl: match.posterUrl,
-          updatedAt: Temporal.Now.plainDateTimeISO(),
-        });
-        synced++;
-      } else {
-        notFound++;
+    let synced = 0;
+    let notFound = 0;
+    let failed = 0;
+
+    for (const [index, anime] of targets.entries()) {
+      // Respect Shikimori rate limits between consecutive requests
+      if (after || index > 0) await sleep(SYNC_REQUEST_DELAY_MS);
+
+      try {
+        const match = await findShikimoriPosterMatch(anime.title, anime.season);
+        if (match?.posterUrl) {
+          await db.orm.public.Anime.where({ id: anime.id, userId }).update({
+            posterUrl: match.posterUrl,
+            updatedAt: Temporal.Now.plainDateTimeISO(),
+          });
+          synced++;
+        } else {
+          notFound++;
+        }
+      } catch {
+        failed++;
       }
-    } catch {
-      failed++;
     }
 
-    await sleep(SYNC_REQUEST_DELAY_MS);
-  }
+    const lastId = targets.at(-1)?.id ?? null;
+    const remaining = lastId
+      ? (
+          await withoutPosterAfter(lastId).aggregate((a) => ({
+            count: a.count(),
+          }))
+        ).count
+      : 0;
 
-  if (synced > 0) {
-    revalidatePath("/");
-  }
-
-  return {
-    total: targets.length,
-    synced,
-    notFound,
-    failed,
-    remaining: Math.max(0, missing.length - targets.length),
-  };
-};
+    return {
+      attempted: targets.length,
+      synced,
+      notFound,
+      failed,
+      remaining,
+      nextCursor: remaining > 0 ? lastId : null,
+    };
+  });

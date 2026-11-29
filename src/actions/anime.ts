@@ -1,10 +1,10 @@
 "use server";
 
 import { cache } from "react";
-import { revalidatePath } from "next/cache";
 import { createId } from "@paralleldrive/cuid2";
 import { Temporal } from "temporal-polyfill";
-import { and, or } from "@prisma/orm-postgres/orm-client";
+
+import type { z } from "zod";
 
 import { verifySession } from "@/lib/dal";
 import {
@@ -15,7 +15,6 @@ import {
 import {
   AnimeIdSchema,
   AnimeInputSchema,
-  AnimeStatusSchema,
   DuplicateModeSchema,
   EpisodeSchema,
   ImportAnimeItemSchema,
@@ -29,9 +28,6 @@ export type AnimeStatus = Models.public_Anime["status"];
 
 const DUPLICATE_ANIME_MESSAGE =
   "This anime (same title and season) is already in your list.";
-
-/** Escapes LIKE wildcards so `%` and `_` in a search query match literally. */
-const escapeLikePattern = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
 /** Returns the id of the user's anime with the same title and season, if any. */
 const findDuplicateId = async (
@@ -111,86 +107,6 @@ export const getMyAnimeList = cache(async () => {
 
 export type Anime = Awaited<ReturnType<typeof getMyAnimeList>>[number];
 
-export const getAnimeCounts = cache(async (): Promise<AnimeCounts> => {
-  const { userId } = await verifySession();
-
-  const groups = await db.orm.public.Anime.where({ userId })
-    .groupBy("status")
-    .aggregate((a) => ({ count: a.count() }));
-
-  const counts: AnimeCounts = {
-    ALL: 0,
-    AIRING: 0,
-    COMPLETED: 0,
-    UPCOMING: 0,
-  };
-
-  for (const group of groups) {
-    const status = group.status as AnimeStatus;
-    if (status in counts) {
-      counts[status] = group.count;
-      counts.ALL += group.count;
-    }
-  }
-
-  return counts;
-});
-
-export const getAnimeBatch = async ({
-  offset = 0,
-  limit = 25,
-  status = "ALL",
-  query = "",
-}: GetAnimeBatchParams = {}): Promise<AnimeBatchResult> => {
-  const { userId } = await verifySession();
-
-  offset = Math.max(0, Math.floor(Number(offset) || 0));
-  limit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 25)));
-  if (status !== "ALL") status = parseOrThrow(AnimeStatusSchema, status);
-  const cleanQuery = String(query ?? "").trim().slice(0, 200);
-
-  const baseCollection = db.orm.public.Anime.where((m) => {
-    const conditions = [m.userId.eq(userId)];
-
-    if (status && status !== "ALL") {
-      conditions.push(m.status.eq(status));
-    }
-
-    if (cleanQuery) {
-      const q = `%${escapeLikePattern(cleanQuery)}%`;
-      conditions.push(or(m.title.ilike(q), m.originalTitle.ilike(q)));
-    }
-
-    return and(...conditions);
-  });
-
-  const rows = await baseCollection
-    .orderBy((m) => m.title.asc())
-    .offset(offset)
-    .limit(limit + 1)
-    .all();
-
-  const hasMore = rows.length > limit;
-  const items: FilterableAnime[] = (hasMore ? rows.slice(0, limit) : rows).map(
-    (item) => ({
-      id: item.id,
-      title: item.title,
-      originalTitle: item.originalTitle,
-      season: item.season,
-      episode: item.episode,
-      episodes: item.episodes,
-      status: item.status,
-      posterUrl: item.posterUrl,
-    }),
-  );
-
-  return {
-    items,
-    nextOffset: hasMore ? offset + limit : null,
-    hasMore,
-  };
-};
-
 export const addNewAnime = async (
   data: UpdateAnimeInput,
 ): Promise<ActionResult<FilterableAnime>> =>
@@ -210,7 +126,6 @@ export const addNewAnime = async (
       updatedAt: Temporal.Now.plainDateTimeISO(),
   });
 
-  revalidatePath("/");
   return {
     id: anime.id,
     title: anime.title,
@@ -253,7 +168,6 @@ export const updateAnime = async (
     throw new ExpectedError("Anime not found or unauthorized");
   }
 
-  revalidatePath("/");
   return {
     id: anime.id,
     title: anime.title,
@@ -278,7 +192,6 @@ export const deleteAnime = async (id: string) =>
       throw new ExpectedError("Anime not found or unauthorized");
     }
 
-    revalidatePath("/");
     return {
       id: anime.id,
       title: anime.title,
@@ -303,7 +216,6 @@ export const updateAnimeEpisode = async (id: string, newEpisode: number) =>
     throw new ExpectedError("Anime not found or unauthorized");
   }
 
-  revalidatePath("/");
   return { id: updated.id, episode: updated.episode, title: updated.title };
   });
 
@@ -335,8 +247,18 @@ export const importAnimeList = async (
     const rows = parseOrThrow(ImportAnimeListSchema, items);
     const mode = parseOrThrow(DuplicateModeSchema, duplicateMode);
 
-    let createdCount = 0;
-    let updatedCount = 0;
+    // Duplicates are matched by (title, season) inside the current user's list
+    const keyOf = (title: string, season: number) => `${season}\u0000${title}`;
+
+    // One query for the user's existing titles instead of one per imported row
+    const existing = await db.orm.public.Anime.where({ userId }).all();
+    const existingIdByKey = new Map(
+      existing.map((anime) => [keyOf(anime.title, anime.season), anime.id]),
+    );
+
+    type ImportPayload = z.output<typeof ImportAnimeItemSchema>;
+    const toCreate = new Map<string, ImportPayload>();
+    const toUpdate = new Map<string, ImportPayload>(); // keyed by anime id
     let skippedCount = 0;
 
     for (const row of rows) {
@@ -346,35 +268,48 @@ export const importAnimeList = async (
         continue;
       }
       const payload = parsed.data;
+      const key = keyOf(payload.title, payload.season);
+      const existingId = existingIdByKey.get(key);
 
-      // Duplicates are looked up only inside the current user's list
-      const existingId = await findDuplicateId(
-        userId,
-        payload.title,
-        payload.season,
-      );
-
-      if (existingId) {
+      if (existingId || toCreate.has(key)) {
+        // Already in the list (or earlier in this file): later rows win on overwrite
         if (mode === "overwrite") {
-          await db.orm.public.Anime.where({ id: existingId, userId }).update({
-            ...payload,
-            updatedAt: Temporal.Now.plainDateTimeISO(),
-          });
-          updatedCount++;
-        } else {
-          skippedCount++;
+          if (existingId) toUpdate.set(existingId, payload);
+          else toCreate.set(key, payload);
         }
-      } else {
-        await db.orm.public.Anime.create({
+        skippedCount += mode === "skip" ? 1 : 0;
+        continue;
+      }
+
+      toCreate.set(key, payload);
+    }
+
+    const now = Temporal.Now.plainDateTimeISO();
+
+    const createdCount = await db.transaction(async (tx) => {
+      for (const [id, payload] of toUpdate) {
+        await tx.orm.public.Anime.where({ id, userId }).update({
+          ...payload,
+          updatedAt: now,
+        });
+      }
+
+      if (toCreate.size === 0) return 0;
+
+      return tx.orm.public.Anime.createAndCount(
+        [...toCreate.values()].map((payload) => ({
           ...payload,
           id: createId(),
           userId,
-          updatedAt: Temporal.Now.plainDateTimeISO(),
-        });
-        createdCount++;
-      }
-    }
+          updatedAt: now,
+        })),
+      );
+    });
 
-    revalidatePath("/");
-    return { createdCount, updatedCount, skippedCount, total: rows.length };
+    return {
+      createdCount,
+      updatedCount: toUpdate.size,
+      skippedCount,
+      total: rows.length,
+    };
   });

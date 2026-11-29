@@ -95,6 +95,7 @@ const AnimeGridCardComponent = ({
     {/* Bottom Section: Stepper & Progress Bar */}
     <div className="flex flex-col items-center justify-center border-t border-border/40 bg-card/90 p-2.5 dark:bg-card/70">
       <AnimeEpisodeStepper
+        animeId={item.id}
         episode={item.episode}
         episodes={item.episodes}
         onEpisodeChange={(newEp) => onEpisodeChange(item.id, newEp)}

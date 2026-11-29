@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { exportAnimeList, importAnimeList } from "@/actions/anime";
 import type { AnimeStatus, ImportAnimeInput } from "@/actions/anime";
-import { useAnime } from "@/context/anime-context";
+import { useAnimeActions, useAnimeFilter } from "@/context/anime-context";
 import { unwrapActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
 
@@ -113,7 +113,8 @@ export const ExportImportDialog = ({
   isOpen,
   onClose,
 }: ExportImportDialogProps) => {
-  const { totalCount, refreshList } = useAnime();
+  const { totalCount } = useAnimeFilter();
+  const { refreshList } = useAnimeActions();
   const [activeTab, setActiveTab] = useState<"export" | "import">("export");
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);

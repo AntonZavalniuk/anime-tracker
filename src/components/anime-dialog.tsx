@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { X, Loader2, Sparkles, Film, Search, Image as ImageIcon } from "lucide-react";
-import { useAnime } from "@/context/anime-context";
+import { useAnimeActions } from "@/context/anime-context";
 import type {
   AnimeStatus,
   FilterableAnime,
@@ -35,7 +35,7 @@ type AnimeDialogFormProps = {
 };
 
 const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
-  const { addAnime, updateAnime } = useAnime();
+  const { addAnime, updateAnime } = useAnimeActions();
   const isEditing = Boolean(anime);
 
   const [title, setTitle] = useState(anime?.title ?? "");

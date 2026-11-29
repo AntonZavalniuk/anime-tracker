@@ -12,10 +12,20 @@ import {
   CheckCircle2,
   AlertCircle,
 } from "lucide-react";
-import { useAnime } from "@/context/anime-context";
-import { syncAllPosters, type SyncPostersResult } from "@/actions/shikimori";
+import { useAnimeActions, useTableSettings } from "@/context/anime-context";
+import {
+  syncPostersChunk,
+  type SyncPostersChunkResult,
+} from "@/actions/shikimori";
+import { unwrapActionResult } from "@/lib/action-result";
+import { getErrorMessage } from "@/lib/errors";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+
+/** Titles checked per "Sync All" click (Shikimori allows ~90 requests/min) */
+const MAX_SYNC_PER_CLICK = 40;
+
+type SyncSummary = Omit<SyncPostersChunkResult, "nextCursor">;
 
 type TableSettingsDialogProps = {
   isOpen: boolean;
@@ -33,32 +43,64 @@ export const TableSettingsDialog = ({
     setShowPosterInTableRow,
     viewMode,
     setViewMode,
-    refreshList,
-  } = useAnime();
+  } = useTableSettings();
+  const { refreshList } = useAnimeActions();
 
   const [isSyncing, setIsSyncing] = useState(false);
-  const [syncResult, setSyncResult] = useState<SyncPostersResult | null>(null);
+  const [syncedSoFar, setSyncedSoFar] = useState(0);
+  const [syncResult, setSyncResult] = useState<SyncSummary | null>(null);
 
   const handleSyncAll = async () => {
     setIsSyncing(true);
     setSyncResult(null);
+    setSyncedSoFar(0);
+
+    const toastId = toast.loading("Syncing posters with Shikimori...");
+    const summary: SyncSummary = {
+      attempted: 0,
+      synced: 0,
+      notFound: 0,
+      failed: 0,
+      remaining: 0,
+    };
+
     try {
-      const result = await toast.promise(
-        syncAllPosters().then(async (res) => {
-          await refreshList();
-          return res;
-        }),
-        {
-          loading: "Syncing posters with Shikimori...",
-          success: (res) =>
-            `Synced ${res.synced} poster${res.synced === 1 ? "" : "s"}.`,
-          error: (err) =>
-            err instanceof Error ? err.message : "Failed to sync posters.",
-        },
+      // Small chunks keep each request short; capped per click to respect
+      // Shikimori's rate limits.
+      let cursor: string | null = null;
+      do {
+        const chunk: SyncPostersChunkResult = await unwrapActionResult(
+          syncPostersChunk(cursor),
+        );
+        summary.attempted += chunk.attempted;
+        summary.synced += chunk.synced;
+        summary.notFound += chunk.notFound;
+        summary.failed += chunk.failed;
+        summary.remaining = chunk.remaining;
+        cursor = chunk.nextCursor;
+
+        setSyncedSoFar(summary.attempted);
+        toast.loading(
+          `Syncing posters with Shikimori... ${summary.attempted} checked`,
+          { id: toastId },
+        );
+      } while (cursor && summary.attempted < MAX_SYNC_PER_CLICK);
+
+      await refreshList();
+      setSyncResult(summary);
+      toast.success(
+        `Synced ${summary.synced} poster${summary.synced === 1 ? "" : "s"}.`,
+        { id: toastId },
       );
-      setSyncResult(result);
-    } catch {
-      // Handled by toast.promise
+    } catch (err) {
+      // Keep whatever was synced before the failure visible
+      if (summary.attempted > 0) {
+        setSyncResult(summary);
+        await refreshList().catch(() => {});
+      }
+      toast.error(getErrorMessage(err, "Failed to sync posters."), {
+        id: toastId,
+      });
     } finally {
       setIsSyncing(false);
     }
@@ -240,7 +282,7 @@ export const TableSettingsDialog = ({
                 ) : (
                   <Sparkles className="h-3.5 w-3.5" />
                 )}
-                {isSyncing ? "Syncing..." : "Sync All"}
+                {isSyncing ? `Syncing... ${syncedSoFar} checked` : "Sync All"}
               </button>
             </div>
           </div>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { FilterableAnime } from "@/actions/anime";
-import { useAnime } from "@/context/anime-context";
+import { useAnimeActions } from "@/context/anime-context";
 import { AnimeListItem } from "@/components/anime-list-item";
 import { AnimeDialog } from "@/components/anime-dialog";
 import { AnimeDeleteDialog } from "@/components/anime-delete-dialog";
@@ -18,7 +18,7 @@ export const AnimeList = ({
   showOriginalTitle,
   showPosterInTableRow,
 }: AnimeListProps) => {
-  const { updateEpisode } = useAnime();
+  const { updateEpisode } = useAnimeActions();
   const [editingAnime, setEditingAnime] = useState<FilterableAnime | null>(
     null,
   );

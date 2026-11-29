@@ -1,27 +1,43 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SearchField } from "@/components/search-field";
 import { Filters } from "@/components/filters";
 import { AnimeDialog } from "@/components/anime-dialog";
 import { ExportImportDialog } from "@/components/export-import-dialog";
 import { TableSettingsDialog } from "@/components/table-settings-dialog";
-import { useAnime } from "@/context/anime-context";
+import {
+  useAnimeActions,
+  useAnimeFilter,
+  useTableSettings,
+} from "@/context/anime-context";
 import type { StatusFilter } from "@/context/anime-context";
 import type { FilterableAnime } from "@/actions/anime";
 
 export type { StatusFilter, FilterableAnime };
 
+const SEARCH_DEBOUNCE_MS = 300;
+
+/**
+ * Owns the raw input value so typing re-renders only this field; the list is
+ * refetched once the user pauses.
+ */
+const DebouncedSearchField = () => {
+  const { setSearchQuery } = useAnimeActions();
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchQuery(query), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query, setSearchQuery]);
+
+  return <SearchField value={query} onChange={setQuery} />;
+};
+
 export const FilterControls = () => {
-  const {
-    query,
-    setQuery,
-    status,
-    setStatus,
-    statusCounts,
-    viewMode,
-    setViewMode,
-  } = useAnime();
+  const { status, statusCounts } = useAnimeFilter();
+  const { setStatus } = useAnimeActions();
+  const { viewMode, setViewMode } = useTableSettings();
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isExportImportOpen, setIsExportImportOpen] = useState(false);
@@ -31,7 +47,7 @@ export const FilterControls = () => {
     <div className="space-y-4 rounded-2xl border border-border/60 bg-card/40 p-4 sm:p-5 backdrop-blur-xl shadow-lg transition-all">
       {/* Search Input across the full row */}
       <div className="w-full">
-        <SearchField value={query} onChange={setQuery} />
+        <DebouncedSearchField />
       </div>
 
       {/* Status Filter Tabs & Action Toolbar */}
