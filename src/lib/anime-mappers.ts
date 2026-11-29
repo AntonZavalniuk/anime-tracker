@@ -16,6 +16,16 @@ export const toFilterableAnime = (row: FilterableAnime): FilterableAnime => ({
   posterUrl: row.posterUrl,
 });
 
+/** Moves the anime with `id` to the start of the list (no-op if absent). */
+export const moveToFront = <T extends { id: string }>(
+  items: T[],
+  id: string,
+): T[] => {
+  const index = items.findIndex((item) => item.id === id);
+  if (index <= 0) return items;
+  return [items[index], ...items.slice(0, index), ...items.slice(index + 1)];
+};
+
 /** Export format: everything needed to import the anime again, without ids. */
 export const toExportedAnime = (
   row: FilterableAnime,

@@ -37,6 +37,7 @@ import {
   type ListUrlState,
 } from "@/lib/list-url-state";
 import { fetchAnimeBatch, fetchAnimeCounts } from "@/lib/anime-api";
+import { moveToFront } from "@/lib/anime-mappers";
 import { toast } from "@/lib/toast";
 import { getErrorMessage } from "@/lib/errors";
 import { unwrapActionResult } from "@/lib/action-result";
@@ -347,6 +348,14 @@ export const AnimeProvider = ({
   useEffect(() => () => listAbortRef.current?.abort(), []);
 
   const getItems = useCallback(() => latest.current.items, []);
+
+  // With "Recently updated" sorting, a just-saved anime belongs at the top.
+  // Done after the save (not on click) so the row doesn't jump away from
+  // the cursor while the user is still clicking +/-.
+  const moveToTopIfSortedByUpdate = useCallback((id: string) => {
+    if (latest.current.sort !== "updated") return;
+    setItems((prev) => moveToFront(prev, id));
+  }, []);
   const {
     updateEpisode,
     cancelPendingSave: cancelPendingEpisodeSave,
@@ -355,6 +364,7 @@ export const AnimeProvider = ({
     getItems,
     setItems,
     startTransition: startActionTransition,
+    onSaved: moveToTopIfSortedByUpdate,
   });
 
   // Refetch batch when status or search query changes
@@ -585,7 +595,10 @@ export const AnimeProvider = ({
           if (currentStatus !== "ALL" && updated.status !== currentStatus) {
             return prev.filter((i) => i.id !== id);
           }
-          return prev.map((i) => (i.id === id ? updated : i));
+          const next = prev.map((i) => (i.id === id ? updated : i));
+          return latest.current.sort === "updated"
+            ? moveToFront(next, id)
+            : next;
         });
 
         if (prevItem && prevItem.status !== updated.status) {
