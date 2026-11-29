@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { useAnimeActions } from "@/context/anime-context";
-import type { FilterableAnime } from "@/actions/anime";
+import type { FilterableAnime } from "@/types/anime";
 
 type AnimeDeleteDialogProps = {
   isOpen: boolean;

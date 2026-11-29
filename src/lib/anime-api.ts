@@ -2,7 +2,7 @@ import type {
   AnimeBatchResult,
   AnimeCounts,
   GetAnimeBatchParams,
-} from "@/actions/anime";
+} from "@/types/anime";
 import { NAVIGATION_LINKS } from "@/constants";
 
 const getJson = async <T>(url: string, signal?: AbortSignal): Promise<T> => {

@@ -10,6 +10,7 @@ import { and, or, not } from "@prisma/orm-postgres/orm-client";
 import { createSession, deleteSession } from "@/lib/session";
 import { verifySession } from "@/lib/dal";
 import { NAVIGATION_LINKS } from "@/constants";
+import { DEFAULT_TABLE_SETTINGS } from "@/constants/anime";
 import {
   LoginSchema,
   RegisterSchema,
@@ -96,7 +97,7 @@ export const register = async (
   await db.orm.public.TableSettings.create({
     id: createId(),
     userId: user.id,
-    showOriginalTitle: true,
+    ...DEFAULT_TABLE_SETTINGS,
     updatedAt: Temporal.Now.plainDateTimeISO(),
   });
 

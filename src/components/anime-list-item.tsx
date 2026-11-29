@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import { Pencil, Trash2 } from "lucide-react";
-import type { FilterableAnime } from "@/actions/anime";
+import type { FilterableAnime } from "@/types/anime";
 import { AnimePoster } from "@/components/anime-poster";
 import { AnimeStatusBadge } from "@/components/anime-status-badge";
 import { AnimeEpisodeStepper } from "@/components/anime-episode-stepper";

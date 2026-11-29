@@ -14,20 +14,21 @@ import {
 } from "react";
 import { createId } from "@paralleldrive/cuid2";
 import type {
-  AnimeStatus,
+  StatusFilter,
   FilterableAnime,
   AnimeCounts,
   AnimeBatchResult,
   UpdateAnimeInput,
-} from "@/actions/anime";
+  ViewMode,
+} from "@/types/anime";
 import {
   addNewAnime,
   updateAnime,
   deleteAnime,
   updateAnimeEpisode,
 } from "@/actions/anime";
-import type { ViewMode } from "@/actions/table-settings";
 import { updateTableSettings } from "@/actions/table-settings";
+import { ANIME_PAGE_SIZE, DEFAULT_STATUS_FILTER } from "@/constants/anime";
 import { fetchAnimeBatch, fetchAnimeCounts } from "@/lib/anime-api";
 import { toast } from "@/lib/toast";
 import { getErrorMessage } from "@/lib/errors";
@@ -38,9 +39,6 @@ import {
   type EpisodeSaveStatusStore,
 } from "@/context/episode-save-status";
 
-export type StatusFilter = AnimeStatus | "ALL";
-
-const PAGE_SIZE = 25;
 const EPISODE_SAVE_DEBOUNCE_MS = 500;
 const EPISODE_SAVED_INDICATOR_MS = 1500;
 
@@ -158,7 +156,7 @@ export const AnimeProvider = ({
     initialBatch.nextOffset,
   );
 
-  const [status, setStatus] = useState<StatusFilter>("AIRING");
+  const [status, setStatus] = useState<StatusFilter>(DEFAULT_STATUS_FILTER);
   const [searchQuery, setSearchQuery] = useState("");
 
   const [counts, setCounts] = useState<AnimeCounts>(initialCounts);
@@ -322,7 +320,7 @@ export const AnimeProvider = ({
     setIsLoading(true);
 
     fetchAnimeBatch(
-      { offset: 0, limit: PAGE_SIZE, status, query: searchQuery },
+      { offset: 0, limit: ANIME_PAGE_SIZE, status, query: searchQuery },
       signal,
     )
       .then((res) => {
@@ -357,7 +355,7 @@ export const AnimeProvider = ({
       const res = await fetchAnimeBatch(
         {
           offset: nextOffset ?? items.length,
-          limit: PAGE_SIZE,
+          limit: ANIME_PAGE_SIZE,
           status,
           query: searchQuery,
         },
@@ -391,7 +389,7 @@ export const AnimeProvider = ({
     try {
       const [batch, newCounts] = await Promise.all([
         fetchAnimeBatch(
-          { offset: 0, limit: PAGE_SIZE, status, query: searchQuery },
+          { offset: 0, limit: ANIME_PAGE_SIZE, status, query: searchQuery },
           signal,
         ),
         fetchAnimeCounts(signal),

@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { verifySession } from "@/lib/dal";
-import { ANIME_PAGE_SIZE, getAnimeBatch, getAnimeCounts } from "@/data/anime";
-import { getTableSettings } from "@/actions/table-settings";
+import { getAnimeBatch, getAnimeCounts } from "@/data/anime";
+import { getTableSettings } from "@/data/table-settings";
+import { ANIME_PAGE_SIZE, DEFAULT_STATUS_FILTER } from "@/constants/anime";
 import { AnimeProvider } from "@/context/anime-context";
 import { Navbar, NavbarFallback } from "@/components/navbar";
 import { ScrollToTopButton } from "@/components/scroll-to-top-button";
@@ -18,10 +19,10 @@ const ProtectedLayoutContent = async ({
     getAnimeBatch(userId, {
       offset: 0,
       limit: ANIME_PAGE_SIZE,
-      status: "AIRING",
+      status: DEFAULT_STATUS_FILTER,
     }),
     getAnimeCounts(userId),
-    getTableSettings(),
+    getTableSettings(userId),
   ]);
 
   return (

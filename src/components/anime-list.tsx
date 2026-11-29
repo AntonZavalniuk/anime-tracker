@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { FilterableAnime } from "@/actions/anime";
+import type { FilterableAnime } from "@/types/anime";
 import { useAnimeActions } from "@/context/anime-context";
 import { AnimeListItem } from "@/components/anime-list-item";
 import { AnimeDialog } from "@/components/anime-dialog";

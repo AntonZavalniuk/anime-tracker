@@ -15,7 +15,7 @@ import {
   FileText,
 } from "lucide-react";
 import { exportAnimeList, importAnimeList } from "@/actions/anime";
-import type { AnimeStatus, ImportAnimeInput } from "@/actions/anime";
+import type { AnimeStatus, ImportAnimeInput } from "@/types/anime";
 import { useAnimeActions, useAnimeFilter } from "@/context/anime-context";
 import { unwrapActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";

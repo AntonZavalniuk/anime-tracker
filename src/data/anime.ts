@@ -5,15 +5,15 @@ import { and, or } from "@prisma/orm-postgres/orm-client";
 
 import { db } from "@/prisma/db";
 import { AnimeStatusSchema, parseOrThrow } from "@/validation-schemas/anime";
+import { ANIME_PAGE_SIZE } from "@/constants/anime";
+import { toFilterableAnime } from "@/lib/anime-mappers";
 import type {
   AnimeBatchResult,
   AnimeCounts,
   AnimeStatus,
-  FilterableAnime,
   GetAnimeBatchParams,
-} from "@/actions/anime";
+} from "@/types/anime";
 
-export const ANIME_PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 100;
 const MAX_QUERY_LENGTH = 200;
 
@@ -82,18 +82,7 @@ export const getAnimeBatch = async (
     .all();
 
   const hasMore = rows.length > limit;
-  const items: FilterableAnime[] = (hasMore ? rows.slice(0, limit) : rows).map(
-    (item) => ({
-      id: item.id,
-      title: item.title,
-      originalTitle: item.originalTitle,
-      season: item.season,
-      episode: item.episode,
-      episodes: item.episodes,
-      status: item.status,
-      posterUrl: item.posterUrl,
-    }),
-  );
+  const items = (hasMore ? rows.slice(0, limit) : rows).map(toFilterableAnime);
 
   return {
     items,

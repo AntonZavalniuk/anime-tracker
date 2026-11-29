@@ -8,7 +8,7 @@ import type {
   AnimeStatus,
   FilterableAnime,
   UpdateAnimeInput,
-} from "@/actions/anime";
+} from "@/types/anime";
 import {
   findShikimoriPosterMatch,
   type ShikimoriSearchResult,
@@ -16,18 +16,13 @@ import {
 import { ShikimoriSearchCombobox } from "@/components/shikimori-search-combobox";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { ANIME_STATUS_OPTIONS } from "@/constants/anime";
 
 type AnimeDialogProps = {
   isOpen: boolean;
   onClose: () => void;
   anime?: FilterableAnime | null;
 };
-
-const STATUS_OPTIONS: { value: AnimeStatus; label: string }[] = [
-  { value: "AIRING", label: "Airing" },
-  { value: "COMPLETED", label: "Completed" },
-  { value: "UPCOMING", label: "Upcoming" },
-];
 
 type AnimeDialogFormProps = {
   anime?: FilterableAnime | null;
@@ -323,7 +318,7 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
           Status
         </label>
         <div className="flex gap-2">
-          {STATUS_OPTIONS.map((opt) => (
+          {ANIME_STATUS_OPTIONS.map((opt) => (
             <button
               key={opt.value}
               type="button"

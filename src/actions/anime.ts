@@ -2,7 +2,6 @@
 
 import { createId } from "@paralleldrive/cuid2";
 import { Temporal } from "temporal-polyfill";
-
 import type { z } from "zod";
 
 import { verifySession } from "@/lib/dal";
@@ -11,7 +10,9 @@ import {
   toActionResult,
   type ActionResult,
 } from "@/lib/action-result";
+import { toExportedAnime, toFilterableAnime } from "@/lib/anime-mappers";
 import {
+  AnimeFieldsSchema,
   AnimeIdSchema,
   AnimeInputSchema,
   DuplicateModeSchema,
@@ -20,13 +21,16 @@ import {
   ImportAnimeListSchema,
   parseOrThrow,
 } from "@/validation-schemas/anime";
-import { db } from "../prisma/db";
-import type { Models } from "../prisma/contract";
-
-export type AnimeStatus = Models.public_Anime["status"];
+import { db } from "@/prisma/db";
+import type {
+  FilterableAnime,
+  ImportAnimeInput,
+  UpdateAnimeInput,
+} from "@/types/anime";
 
 const DUPLICATE_ANIME_MESSAGE =
   "This anime (same title and season) is already in your list.";
+const NOT_FOUND_MESSAGE = "Anime not found or unauthorized";
 
 /** Returns the id of the user's anime with the same title and season, if any. */
 const findDuplicateId = async (
@@ -40,58 +44,6 @@ const findDuplicateId = async (
     season,
   }).first();
   return existing?.id ?? null;
-};
-
-export type FilterableAnime = {
-  id: string;
-  title: string;
-  originalTitle: string | null;
-  season: number;
-  episode: number;
-  episodes: number;
-  status: AnimeStatus;
-  posterUrl: string | null;
-};
-
-export type AnimeCounts = {
-  ALL: number;
-  AIRING: number;
-  COMPLETED: number;
-  UPCOMING: number;
-};
-
-export type GetAnimeBatchParams = {
-  offset?: number;
-  limit?: number;
-  status?: AnimeStatus | "ALL";
-  query?: string;
-};
-
-export type AnimeBatchResult = {
-  items: FilterableAnime[];
-  nextOffset: number | null;
-  hasMore: boolean;
-};
-
-export type UpdateAnimeInput = {
-  id?: string;
-  title: string;
-  originalTitle: string | null;
-  posterUrl?: string | null;
-  season: number;
-  episode: number;
-  episodes: number;
-  status: AnimeStatus;
-};
-
-export type ImportAnimeInput = {
-  title: string;
-  originalTitle?: string | null;
-  posterUrl?: string | null;
-  season?: number;
-  episode?: number;
-  episodes?: number;
-  status?: AnimeStatus;
 };
 
 export const addNewAnime = async (
@@ -111,18 +63,9 @@ export const addNewAnime = async (
       id: customId || createId(),
       userId,
       updatedAt: Temporal.Now.plainDateTimeISO(),
-  });
+    });
 
-  return {
-    id: anime.id,
-    title: anime.title,
-    originalTitle: anime.originalTitle,
-    season: anime.season,
-    episode: anime.episode,
-    episodes: anime.episodes,
-    status: anime.status,
-    posterUrl: anime.posterUrl,
-  };
+    return toFilterableAnime(anime);
   });
 
 export const updateAnime = async (
@@ -133,38 +76,27 @@ export const updateAnime = async (
     const { userId } = await verifySession();
 
     id = parseOrThrow(AnimeIdSchema, id);
-    data = parseOrThrow(AnimeInputSchema, data);
+    const fields = parseOrThrow(AnimeFieldsSchema, data);
 
-    const duplicateId = await findDuplicateId(userId, data.title, data.season);
+    const duplicateId = await findDuplicateId(
+      userId,
+      fields.title,
+      fields.season,
+    );
     if (duplicateId && duplicateId !== id) {
       throw new ExpectedError(DUPLICATE_ANIME_MESSAGE);
     }
 
     const anime = await db.orm.public.Anime.where({ id, userId }).update({
-      title: data.title,
-      originalTitle: data.originalTitle,
-      posterUrl: data.posterUrl,
-      season: data.season,
-      episode: data.episode,
-      episodes: data.episodes,
-      status: data.status,
+      ...fields,
       updatedAt: Temporal.Now.plainDateTimeISO(),
-  });
+    });
 
-  if (!anime) {
-    throw new ExpectedError("Anime not found or unauthorized");
-  }
+    if (!anime) {
+      throw new ExpectedError(NOT_FOUND_MESSAGE);
+    }
 
-  return {
-    id: anime.id,
-    title: anime.title,
-    originalTitle: anime.originalTitle,
-    season: anime.season,
-    episode: anime.episode,
-    episodes: anime.episodes,
-    status: anime.status,
-    posterUrl: anime.posterUrl,
-  };
+    return toFilterableAnime(anime);
   });
 
 export const deleteAnime = async (id: string) =>
@@ -176,15 +108,10 @@ export const deleteAnime = async (id: string) =>
     const anime = await db.orm.public.Anime.where({ id, userId }).delete();
 
     if (!anime) {
-      throw new ExpectedError("Anime not found or unauthorized");
+      throw new ExpectedError(NOT_FOUND_MESSAGE);
     }
 
-    return {
-      id: anime.id,
-      title: anime.title,
-      status: anime.status,
-      success: true,
-    };
+    return { id: anime.id, title: anime.title, status: anime.status };
   });
 
 export const updateAnimeEpisode = async (id: string, newEpisode: number) =>
@@ -197,13 +124,13 @@ export const updateAnimeEpisode = async (id: string, newEpisode: number) =>
     const updated = await db.orm.public.Anime.where({ id, userId }).update({
       episode,
       updatedAt: Temporal.Now.plainDateTimeISO(),
-  });
+    });
 
-  if (!updated) {
-    throw new ExpectedError("Anime not found or unauthorized");
-  }
+    if (!updated) {
+      throw new ExpectedError(NOT_FOUND_MESSAGE);
+    }
 
-  return { id: updated.id, episode: updated.episode, title: updated.title };
+    return { id: updated.id, episode: updated.episode, title: updated.title };
   });
 
 export const exportAnimeList = async (): Promise<ImportAnimeInput[]> => {
@@ -213,15 +140,7 @@ export const exportAnimeList = async (): Promise<ImportAnimeInput[]> => {
     .orderBy((m) => m.title.asc())
     .all();
 
-  return rows.map((item) => ({
-    title: item.title,
-    originalTitle: item.originalTitle,
-    posterUrl: item.posterUrl,
-    season: item.season,
-    episode: item.episode,
-    episodes: item.episodes,
-    status: item.status,
-  }));
+  return rows.map(toExportedAnime);
 };
 
 export const importAnimeList = async (

@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { ExpectedError } from "@/lib/action-result";
 
-export const ANIME_STATUSES = ["AIRING", "COMPLETED", "UPCOMING"] as const;
-export const VIEW_MODES = ["TABLE", "GRID"] as const;
+import { ANIME_STATUSES, VIEW_MODES } from "@/constants/anime";
 
 const MAX_TITLE_LENGTH = 300;
 const MAX_URL_LENGTH = 2048;
@@ -66,6 +65,9 @@ export const AnimeInputSchema = z.object({
     .max(MAX_EPISODES),
   status: AnimeStatusSchema,
 });
+
+/** Anime fields without the client-generated id (used for updates) */
+export const AnimeFieldsSchema = AnimeInputSchema.omit({ id: true });
 
 export const AnimeIdSchema = z.string().min(1).max(64);
 
