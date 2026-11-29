@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { startTransition, useActionState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -116,10 +117,11 @@ export const UserSettings = ({ user }: UserSettingsProps) => {
               )
             )}
 
-            <button
+            <Button
               type="submit"
               disabled={usernamePending}
-              className="flex items-center gap-2 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 transition-all hover:-translate-y-0.5 hover:from-indigo-500 hover:to-purple-500 hover:shadow-indigo-500/35 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+              variant="brand"
+              size="form"
             >
               {usernamePending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -127,7 +129,7 @@ export const UserSettings = ({ user }: UserSettingsProps) => {
                 <Save className="h-4 w-4" />
               )}
               {usernamePending ? "Saving..." : "Save username"}
-            </button>
+            </Button>
           </form>
         </div>
 
@@ -198,10 +200,11 @@ export const UserSettings = ({ user }: UserSettingsProps) => {
               )
             )}
 
-            <button
+            <Button
               type="submit"
               disabled={passwordPending}
-              className="flex items-center gap-2 rounded-xl bg-linear-to-r from-purple-600 to-pink-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-500/20 transition-all hover:-translate-y-0.5 hover:from-purple-500 hover:to-pink-500 hover:shadow-purple-500/35 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+              variant="accent"
+              size="form"
             >
               {passwordPending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -209,7 +212,7 @@ export const UserSettings = ({ user }: UserSettingsProps) => {
                 <Lock className="h-4 w-4" />
               )}
               {passwordPending ? "Saving..." : "Update password"}
-            </button>
+            </Button>
           </form>
         </div>
       </div>

@@ -2,6 +2,7 @@
 
 import { Film, Plus, SearchX } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { ANIME_STATUS_CONFIG } from "@/constants/anime";
 import type { StatusFilter } from "@/types/anime";
 
@@ -20,9 +21,6 @@ type AnimeEmptyStateProps = {
   onClearSearch: () => void;
   onShowAll: () => void;
 };
-
-const ACTION_BASE_CLASS =
-  "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50";
 
 /** Explains why the list is empty and offers the next step. */
 export const AnimeEmptyState = ({
@@ -80,21 +78,19 @@ export const AnimeEmptyState = ({
       </p>
       <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
         {actions.map(({ label, onClick, primary }) => (
-          <button
+          <Button
             key={label}
             type="button"
             onClick={onClick}
-            className={
-              primary
-                ? `${ACTION_BASE_CLASS} bg-linear-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/20 hover:from-indigo-500 hover:to-purple-500`
-                : `${ACTION_BASE_CLASS} border border-border/60 bg-background/50 text-foreground hover:bg-accent`
-            }
+            variant={primary ? "brand" : "subtle"}
+            size="pill"
+            className={primary ? undefined : "font-semibold text-foreground"}
           >
             {primary && label.startsWith("Add") && (
               <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
             )}
             {label}
-          </button>
+          </Button>
         ))}
       </div>
     </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { AppDialog } from "@/components/ui/dialog";
 import {
@@ -244,11 +245,13 @@ export const TableSettingsDialog = ({
             </div>
           )}
 
-          <button
+          <Button
             type="button"
             onClick={handleSyncAll}
             disabled={isSyncing}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 transition-all hover:from-indigo-500 hover:to-purple-500 active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
+            variant="brand"
+            size="dialog"
+            className="w-full gap-2"
           >
             {isSyncing ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -256,18 +259,19 @@ export const TableSettingsDialog = ({
               <Sparkles className="h-3.5 w-3.5" />
             )}
             {isSyncing ? `Syncing... ${syncedSoFar} checked` : "Sync All"}
-          </button>
+          </Button>
         </div>
       </div>
 
       <div className="mt-6 flex justify-end">
-        <button
+        <Button
           type="button"
           onClick={handleCloseDialog}
-          className="rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 transition-all hover:from-indigo-500 hover:to-purple-500 active:scale-95 cursor-pointer"
+          variant="brand"
+          size="dialog"
         >
           Done
-        </button>
+        </Button>
       </div>
     </AppDialog>
   );
