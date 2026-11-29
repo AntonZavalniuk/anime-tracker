@@ -42,7 +42,7 @@ export const AnimeStatusBadge = ({
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/60 px-2.5 py-0.5 text-xs font-medium text-white shadow-sm backdrop-blur-md",
+          "inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/70 px-2.5 py-0.5 text-xs font-medium text-white shadow-sm",
           className,
         )}
       >
