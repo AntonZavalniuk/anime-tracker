@@ -16,7 +16,10 @@ const promise = <T>(value: Promise<T>, options?: PromiseOptions<T>) => {
  * callers can `await` the result (and catch its error) while the toast
  * shows loading / success / error states.
  */
-export const toast: Omit<SonnerToast, "promise"> & { promise: typeof promise } =
+type Toast = ((...args: Parameters<SonnerToast>) => ReturnType<SonnerToast>) &
+  Omit<SonnerToast, "promise"> & { promise: typeof promise };
+
+export const toast: Toast =
   Object.assign(
     (...args: Parameters<SonnerToast>) => sonnerToast(...args),
     sonnerToast,

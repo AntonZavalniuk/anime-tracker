@@ -638,6 +638,49 @@ export const AnimeProvider = ({
     ],
   );
 
+  // Episode change + a one-click "mark as completed" when the last episode
+  // of a title that isn't completed yet is reached.
+  const handleUpdateEpisode = useCallback(
+    (id: string, newEpisode: number) => {
+      const item = latest.current.items.find((i) => i.id === id);
+      updateEpisode(id, newEpisode);
+      if (!item) return;
+
+      const toastId = `complete-${id}`;
+      const reachedEnd =
+        item.episodes > 0 &&
+        newEpisode >= item.episodes &&
+        item.episode < item.episodes;
+
+      if (reachedEnd && item.status !== "COMPLETED") {
+        toast(`Finished “${item.title}”?`, {
+          id: toastId,
+          description: "You've reached the last episode.",
+          duration: 8000,
+          action: {
+            label: "Mark completed",
+            onClick: () => {
+              handleUpdateAnime(id, {
+                title: item.title,
+                originalTitle: item.originalTitle,
+                posterUrl: item.posterUrl,
+                season: item.season,
+                episode: newEpisode,
+                episodes: item.episodes,
+                status: "COMPLETED",
+              }).catch(() => {
+                // The error toast is shown by handleUpdateAnime
+              });
+            },
+          },
+        });
+      } else if (newEpisode < item.episodes) {
+        toast.dismiss(toastId);
+      }
+    },
+    [updateEpisode, handleUpdateAnime],
+  );
+
   const listValue = useMemo<AnimeListContextValue>(
     () => ({
       animeList: optimisticItems,
@@ -669,7 +712,7 @@ export const AnimeProvider = ({
       addAnime: handleAddAnime,
       updateAnime: handleUpdateAnime,
       deleteAnime: handleDeleteAnime,
-      updateEpisode,
+      updateEpisode: handleUpdateEpisode,
     }),
     [
       loadMore,
@@ -680,7 +723,7 @@ export const AnimeProvider = ({
       handleAddAnime,
       handleUpdateAnime,
       handleDeleteAnime,
-      updateEpisode,
+      handleUpdateEpisode,
     ],
   );
 
