@@ -2,22 +2,20 @@
 
 import { useEffect, useRef } from "react";
 import { Loader2 } from "lucide-react";
-import { useAnime } from "@/context/anime-context";
+import {
+  useAnimeActions,
+  useAnimeList,
+  useTableSettings,
+} from "@/context/anime-context";
 import { AnimeNotFound } from "@/components/anime-not-found";
 import { AnimeGrid } from "@/components/anime-grid";
 import { AnimeList } from "@/components/anime-list";
 
 export const AnimeView = () => {
-  const {
-    animeList,
-    viewMode,
-    showOriginalTitle,
-    showPosterInTableRow,
-    hasMore,
-    isLoading,
-    isLoadingMore,
-    loadMore,
-  } = useAnime();
+  const { animeList, hasMore, isLoading, isLoadingMore } = useAnimeList();
+  const { viewMode, showOriginalTitle, showPosterInTableRow } =
+    useTableSettings();
+  const { loadMore } = useAnimeActions();
 
   const sentinelRef = useRef<HTMLDivElement>(null);
 
@@ -33,7 +31,8 @@ export const AnimeView = () => {
         }
       },
       {
-        rootMargin: "250px",
+        // Start loading the next page well before the user reaches the end
+        rootMargin: "800px",
       },
     );
 

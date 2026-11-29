@@ -68,6 +68,7 @@ const AnimeListItemComponent = ({
     {/* Stepper, Status Badge, Action Buttons */}
     <div className="flex shrink-0 items-center gap-3 sm:gap-5">
       <AnimeEpisodeStepper
+        animeId={item.id}
         episode={item.episode}
         episodes={item.episodes}
         onEpisodeChange={(newEp) => onEpisodeChange(item.id, newEp)}

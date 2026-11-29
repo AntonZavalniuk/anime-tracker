@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { FilterableAnime } from "@/actions/anime";
-import { useAnime } from "@/context/anime-context";
+import { useAnimeActions } from "@/context/anime-context";
 import { AnimeGridCard } from "@/components/anime-grid-card";
 import { AnimeDialog } from "@/components/anime-dialog";
 import { AnimeDeleteDialog } from "@/components/anime-delete-dialog";
@@ -13,7 +13,7 @@ type AnimeGridProps = {
 };
 
 export const AnimeGrid = ({ animeList, showOriginalTitle }: AnimeGridProps) => {
-  const { updateEpisode } = useAnime();
+  const { updateEpisode } = useAnimeActions();
   const [editingAnime, setEditingAnime] = useState<FilterableAnime | null>(
     null,
   );

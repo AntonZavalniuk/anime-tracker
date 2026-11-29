@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { AlertTriangle, Loader2 } from "lucide-react";
-import { useAnime } from "@/context/anime-context";
+import { useAnimeActions } from "@/context/anime-context";
 import type { FilterableAnime } from "@/actions/anime";
 
 type AnimeDeleteDialogProps = {
@@ -17,7 +17,7 @@ export const AnimeDeleteDialog = ({
   onClose,
   anime,
 }: AnimeDeleteDialogProps) => {
-  const { deleteAnime } = useAnime();
+  const { deleteAnime } = useAnimeActions();
   const [isDeleting, setIsDeleting] = useState(false);
 
   if (!anime) return null;

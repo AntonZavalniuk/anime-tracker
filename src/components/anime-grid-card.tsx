@@ -22,7 +22,7 @@ const AnimeGridCardComponent = ({
   onDelete,
   onEpisodeChange,
 }: AnimeGridCardProps) => (
-  <div className="group animate-scroll-entry relative flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card/50 shadow-md backdrop-blur-xl transition-all duration-300 hover:border-border hover:shadow-xl">
+  <div className="group animate-scroll-entry relative flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card/50 shadow-md transition-all duration-300 hover:border-border hover:shadow-xl">
     {/* Poster / Image Section */}
     <div className="relative aspect-3/4 w-full overflow-hidden bg-muted/40">
       {item.posterUrl ? (
@@ -45,7 +45,7 @@ const AnimeGridCardComponent = ({
 
       {/* Top Badges */}
       <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-1.5 z-10">
-        <span className="rounded-lg border border-white/15 bg-black/60 px-2 py-0.5 text-[11px] font-bold text-white shadow-xs backdrop-blur-md">
+        <span className="rounded-lg border border-white/15 bg-black/70 px-2 py-0.5 text-[11px] font-bold text-white shadow-xs">
           S{item.season || 1}
         </span>
 
@@ -58,7 +58,7 @@ const AnimeGridCardComponent = ({
           type="button"
           onClick={() => onEdit(item)}
           title="Edit anime"
-          className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-black/60 text-white/90 shadow-md backdrop-blur-md transition-all hover:bg-black/90 hover:text-white active:scale-95"
+          className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-black/70 text-white/90 shadow-md transition-all hover:bg-black/90 hover:text-white active:scale-95"
         >
           <Pencil className="h-3.5 w-3.5" />
         </button>
@@ -67,7 +67,7 @@ const AnimeGridCardComponent = ({
           type="button"
           onClick={() => onDelete(item)}
           title="Delete anime"
-          className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-black/60 text-white/90 shadow-md backdrop-blur-md transition-all hover:bg-destructive hover:text-white active:scale-95"
+          className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-black/70 text-white/90 shadow-md transition-all hover:bg-destructive hover:text-white active:scale-95"
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>
@@ -95,6 +95,7 @@ const AnimeGridCardComponent = ({
     {/* Bottom Section: Stepper & Progress Bar */}
     <div className="flex flex-col items-center justify-center border-t border-border/40 bg-card/90 p-2.5 dark:bg-card/70">
       <AnimeEpisodeStepper
+        animeId={item.id}
         episode={item.episode}
         episodes={item.episodes}
         onEpisodeChange={(newEp) => onEpisodeChange(item.id, newEp)}

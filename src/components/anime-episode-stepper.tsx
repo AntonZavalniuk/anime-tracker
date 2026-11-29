@@ -1,9 +1,43 @@
 "use client";
 
-import { Minus, Plus } from "lucide-react";
+import { Check, Loader2, Minus, Plus } from "lucide-react";
+import { useEpisodeSaveStatus } from "@/context/anime-context";
 import { cn } from "@/lib/utils";
 
+/**
+ * Shows that an episode change is being saved (spinner) and was saved
+ * (check mark, briefly). Subscribes per anime, so only this element
+ * re-renders when the status changes.
+ */
+const EpisodeSaveIndicator = ({ animeId }: { animeId: string }) => {
+  const status = useEpisodeSaveStatus(animeId);
+
+  return (
+    <span
+      role="status"
+      className="pointer-events-none absolute top-1/2 left-full ml-1 flex h-3 w-3 -translate-y-1/2 items-center justify-center"
+    >
+      {status === "pending" && (
+        <Loader2
+          aria-hidden
+          className="h-3 w-3 animate-spin text-muted-foreground"
+        />
+      )}
+      {status === "saved" && (
+        <Check
+          aria-hidden
+          className="h-3 w-3 text-emerald-500 animate-in fade-in zoom-in-50 duration-200"
+        />
+      )}
+      <span className="sr-only">
+        {status === "pending" ? "Saving…" : status === "saved" ? "Saved" : ""}
+      </span>
+    </span>
+  );
+};
+
 type AnimeEpisodeStepperProps = {
+  animeId: string;
   episode: number;
   episodes: number;
   onEpisodeChange: (newEpisode: number) => void;
@@ -12,6 +46,7 @@ type AnimeEpisodeStepperProps = {
 };
 
 export const AnimeEpisodeStepper = ({
+  animeId,
   episode,
   episodes,
   onEpisodeChange,
@@ -82,17 +117,20 @@ export const AnimeEpisodeStepper = ({
         </button>
       </div>
 
-      {/* Progress bar */}
-      <div
-        className={cn(
-          "h-1.5 w-24 sm:w-28 overflow-hidden rounded-full bg-border/80 dark:bg-muted/80 shadow-inner",
-          compact && "w-20",
-        )}
-      >
+      {/* Progress bar + save indicator (absolutely positioned: no layout shift) */}
+      <div className="relative">
         <div
-          className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-          style={{ width: `${progressPercent}%` }}
-        />
+          className={cn(
+            "h-1.5 w-24 sm:w-28 overflow-hidden rounded-full bg-border/80 dark:bg-muted/80 shadow-inner",
+            compact && "w-20",
+          )}
+        >
+          <div
+            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
+        <EpisodeSaveIndicator animeId={animeId} />
       </div>
     </div>
   );

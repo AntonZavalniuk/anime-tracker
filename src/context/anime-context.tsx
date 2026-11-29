@@ -9,6 +9,7 @@ import {
   useEffect,
   useRef,
   useCallback,
+  useMemo,
   type ReactNode,
 } from "react";
 import { createId } from "@paralleldrive/cuid2";
@@ -20,8 +21,6 @@ import type {
   UpdateAnimeInput,
 } from "@/actions/anime";
 import {
-  getAnimeBatch,
-  getAnimeCounts,
   addNewAnime,
   updateAnime,
   deleteAnime,
@@ -29,55 +28,112 @@ import {
 } from "@/actions/anime";
 import type { ViewMode } from "@/actions/table-settings";
 import { updateTableSettings } from "@/actions/table-settings";
+import { fetchAnimeBatch, fetchAnimeCounts } from "@/lib/anime-api";
 import { toast } from "@/lib/toast";
 import { getErrorMessage } from "@/lib/errors";
 import { unwrapActionResult } from "@/lib/action-result";
+import {
+  createEpisodeSaveStatusStore,
+  useEpisodeSaveStatusFromStore,
+  type EpisodeSaveStatusStore,
+} from "@/context/episode-save-status";
 
 export type StatusFilter = AnimeStatus | "ALL";
+
+const PAGE_SIZE = 25;
+const EPISODE_SAVE_DEBOUNCE_MS = 500;
+const EPISODE_SAVED_INDICATOR_MS = 1500;
 
 type OptimisticAction =
   | { type: "ADD"; payload: FilterableAnime }
   | { type: "UPDATE"; payload: FilterableAnime }
-  | { type: "DELETE"; payload: { id: string } }
-  | { type: "UPDATE_EPISODE"; payload: { id: string; episode: number } };
+  | { type: "DELETE"; payload: { id: string } };
 
-interface AnimeContextValue {
+type TableSettingsInput = Parameters<typeof updateTableSettings>[0];
+
+/*
+ * State is split into three contexts so that a change in one part (e.g. the
+ * list after an episode click) does not re-render consumers of another part
+ * (e.g. the toolbar or the table settings dialog).
+ */
+
+type AnimeListContextValue = {
   animeList: FilterableAnime[];
   hasMore: boolean;
   isLoading: boolean;
   isLoadingMore: boolean;
-  loadMore: () => Promise<void>;
-  refreshList: () => Promise<void>;
+};
 
+/** Changes only on filter switch or add/delete/status change, not per episode click. */
+type AnimeFilterContextValue = {
   status: StatusFilter;
-  setStatus: (status: StatusFilter) => void;
-  query: string;
-  setQuery: (query: string) => void;
   statusCounts: AnimeCounts;
   totalCount: number;
+};
 
+/** All functions have a stable identity for the lifetime of the provider. */
+type AnimeActionsContextValue = {
+  loadMore: () => Promise<void>;
+  refreshList: () => Promise<void>;
+  setStatus: (status: StatusFilter) => void;
+  /** Already-debounced search query */
+  setSearchQuery: (query: string) => void;
+  addAnime: (input: UpdateAnimeInput) => Promise<void>;
+  updateAnime: (id: string, input: UpdateAnimeInput) => Promise<void>;
+  deleteAnime: (id: string) => Promise<void>;
+  updateEpisode: (id: string, episode: number) => void;
+};
+
+type TableSettingsContextValue = {
   viewMode: ViewMode;
   setViewMode: (mode: ViewMode) => void;
   showOriginalTitle: boolean;
   setShowOriginalTitle: (show: boolean) => void;
   showPosterInTableRow: boolean;
   setShowPosterInTableRow: (show: boolean) => void;
+};
 
-  addAnime: (input: UpdateAnimeInput) => Promise<void>;
-  updateAnime: (id: string, input: UpdateAnimeInput) => Promise<void>;
-  deleteAnime: (id: string) => Promise<void>;
-  updateEpisode: (id: string, episode: number) => Promise<void>;
-}
+const AnimeListContext = createContext<AnimeListContextValue | null>(null);
+const AnimeFilterContext = createContext<AnimeFilterContextValue | null>(null);
+const AnimeActionsContext = createContext<AnimeActionsContextValue | null>(
+  null,
+);
+const TableSettingsContext = createContext<TableSettingsContextValue | null>(
+  null,
+);
+const EpisodeSaveStatusContext = createContext<EpisodeSaveStatusStore | null>(
+  null,
+);
 
-const AnimeContext = createContext<AnimeContextValue | null>(null);
-
-export function useAnime() {
-  const context = useContext(AnimeContext);
-  if (!context) {
-    throw new Error("useAnime must be used within an AnimeProvider");
+const useRequiredContext = <T,>(
+  context: React.Context<T | null>,
+  hookName: string,
+): T => {
+  const value = useContext(context);
+  if (!value) {
+    throw new Error(`${hookName} must be used within an AnimeProvider`);
   }
-  return context;
-}
+  return value;
+};
+
+export const useAnimeList = () =>
+  useRequiredContext(AnimeListContext, "useAnimeList");
+
+export const useAnimeFilter = () =>
+  useRequiredContext(AnimeFilterContext, "useAnimeFilter");
+
+export const useAnimeActions = () =>
+  useRequiredContext(AnimeActionsContext, "useAnimeActions");
+
+export const useTableSettings = () =>
+  useRequiredContext(TableSettingsContext, "useTableSettings");
+
+/** Save status of the latest episode change for one anime. */
+export const useEpisodeSaveStatus = (id: string) =>
+  useEpisodeSaveStatusFromStore(
+    useRequiredContext(EpisodeSaveStatusContext, "useEpisodeSaveStatus"),
+    id,
+  );
 
 interface AnimeProviderProps {
   children: ReactNode;
@@ -103,8 +159,7 @@ export const AnimeProvider = ({
   );
 
   const [status, setStatus] = useState<StatusFilter>("AIRING");
-  const [query, setQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const [counts, setCounts] = useState<AnimeCounts>(initialCounts);
   const [viewMode, setViewModeState] = useState<ViewMode>(
@@ -119,6 +174,8 @@ export const AnimeProvider = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [, startActionTransition] = useTransition();
+
+  const [episodeSaveStatus] = useState(createEpisodeSaveStatusStore);
 
   // Optimistic updates for anime list
   const [optimisticItems, setOptimisticItems] = useOptimistic(
@@ -146,12 +203,6 @@ export const AnimeProvider = ({
         }
         case "DELETE":
           return currentItems.filter((item) => item.id !== action.payload.id);
-        case "UPDATE_EPISODE":
-          return currentItems.map((item) =>
-            item.id === action.payload.id
-              ? { ...item, episode: action.payload.episode }
-              : item,
-          );
         default:
           return currentItems;
       }
@@ -202,20 +253,28 @@ export const AnimeProvider = ({
     },
   );
 
-  // Debounce search query
+  // Latest state for callbacks that must keep a stable identity
+  const latest = useRef({ items, status, searchQuery, hasMore, nextOffset });
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedQuery(query);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [query]);
+    latest.current = { items, status, searchQuery, hasMore, nextOffset };
+  }, [items, status, searchQuery, hasMore, nextOffset]);
 
   // Track initial render to skip re-fetching what was already provided via initialBatch
   const isFirstMount = useRef(true);
 
   // Incremented whenever the list is replaced (filter change / refresh).
-  // Responses that belong to an older list are ignored.
+  // Responses that belong to an older list are ignored, and the previous
+  // list request is aborted.
   const listRequestIdRef = useRef(0);
+  const listAbortRef = useRef<AbortController | null>(null);
+  const isLoadingMoreRef = useRef(false);
+
+  const startListRequest = useCallback(() => {
+    listAbortRef.current?.abort();
+    const controller = new AbortController();
+    listAbortRef.current = controller;
+    return { requestId: ++listRequestIdRef.current, signal: controller.signal };
+  }, []);
 
   // Runs an action inside a transition (so optimistic state is shown) and
   // resolves only once the server has answered, so callers can await it.
@@ -235,40 +294,37 @@ export const AnimeProvider = ({
 
   // Refs for debouncing episode updates per anime
   const episodeDebounceTimers = useRef<Map<string, NodeJS.Timeout>>(new Map());
+  const savedIndicatorTimers = useRef<Map<string, NodeJS.Timeout>>(new Map());
   const latestEpisodeRef = useRef<Map<string, number>>(new Map());
   const originalEpisodesRef = useRef<Map<string, number>>(new Map());
 
-  // Latest items for callbacks that must keep a stable identity
-  const itemsRef = useRef(items);
+  // Cleanup pending timers and requests on unmount
   useEffect(() => {
-    itemsRef.current = items;
-  }, [items]);
-
-  // Cleanup pending episode debounce timers on unmount
-  useEffect(() => {
-    const timers = episodeDebounceTimers.current;
+    const debounceTimers = episodeDebounceTimers.current;
+    const indicatorTimers = savedIndicatorTimers.current;
     return () => {
-      timers.forEach((timer) => clearTimeout(timer));
-      timers.clear();
+      debounceTimers.forEach((timer) => clearTimeout(timer));
+      debounceTimers.clear();
+      indicatorTimers.forEach((timer) => clearTimeout(timer));
+      indicatorTimers.clear();
+      listAbortRef.current?.abort();
     };
   }, []);
 
-  // Refetch batch when status or debounced query changes
+  // Refetch batch when status or search query changes
   useEffect(() => {
     if (isFirstMount.current) {
       isFirstMount.current = false;
       return;
     }
 
-    const requestId = ++listRequestIdRef.current;
+    const { requestId, signal } = startListRequest();
     setIsLoading(true);
 
-    getAnimeBatch({
-      offset: 0,
-      limit: 25,
-      status,
-      query: debouncedQuery,
-    })
+    fetchAnimeBatch(
+      { offset: 0, limit: PAGE_SIZE, status, query: searchQuery },
+      signal,
+    )
       .then((res) => {
         if (requestId !== listRequestIdRef.current) return;
         setItems(res.items);
@@ -284,23 +340,29 @@ export const AnimeProvider = ({
           setIsLoading(false);
         }
       });
-  }, [status, debouncedQuery]);
+  }, [status, searchQuery, startListRequest]);
 
   // Infinite scroll loader
   const loadMore = useCallback(async () => {
-    if (!hasMore || isLoadingMore || isLoading) return;
+    const { hasMore, nextOffset, items, status, searchQuery } = latest.current;
+    if (!hasMore || isLoadingMoreRef.current) return;
 
     // Remember which list this page belongs to; if the filter changes while
     // it loads, the page must not be appended to the new list.
     const requestId = listRequestIdRef.current;
+    const signal = listAbortRef.current?.signal;
+    isLoadingMoreRef.current = true;
     setIsLoadingMore(true);
     try {
-      const res = await getAnimeBatch({
-        offset: nextOffset ?? items.length,
-        limit: 25,
-        status,
-        query: debouncedQuery,
-      });
+      const res = await fetchAnimeBatch(
+        {
+          offset: nextOffset ?? items.length,
+          limit: PAGE_SIZE,
+          status,
+          query: searchQuery,
+        },
+        signal,
+      );
 
       if (requestId !== listRequestIdRef.current) return;
 
@@ -316,59 +378,51 @@ export const AnimeProvider = ({
         toast.error(getErrorMessage(err, "Failed to load more anime."));
       }
     } finally {
+      isLoadingMoreRef.current = false;
       setIsLoadingMore(false);
     }
-  }, [
-    hasMore,
-    isLoadingMore,
-    isLoading,
-    nextOffset,
-    items.length,
-    status,
-    debouncedQuery,
-  ]);
+  }, []);
 
   // Refresh entire list
   const refreshList = useCallback(async () => {
-    const requestId = ++listRequestIdRef.current;
+    const { status, searchQuery } = latest.current;
+    const { requestId, signal } = startListRequest();
     setIsLoading(true);
     try {
       const [batch, newCounts] = await Promise.all([
-        getAnimeBatch({
-          offset: 0,
-          limit: 25,
-          status,
-          query: debouncedQuery,
-        }),
-        getAnimeCounts(),
+        fetchAnimeBatch(
+          { offset: 0, limit: PAGE_SIZE, status, query: searchQuery },
+          signal,
+        ),
+        fetchAnimeCounts(signal),
       ]);
       setCounts(newCounts);
       if (requestId !== listRequestIdRef.current) return;
       setItems(batch.items);
       setHasMore(batch.hasMore);
       setNextOffset(batch.nextOffset);
+    } catch (err) {
+      // Superseded by a newer list request (e.g. filter change): not an error
+      if (requestId !== listRequestIdRef.current) return;
+      throw err;
     } finally {
       if (requestId === listRequestIdRef.current) {
         setIsLoading(false);
       }
     }
-  }, [status, debouncedQuery]);
+  }, [startListRequest]);
 
   // Persists a table setting; the UI already shows the new value
-  const saveTableSettings = useCallback(
-    (input: Parameters<typeof updateTableSettings>[0]) => {
-      startActionTransition(async () => {
-        try {
-          await unwrapActionResult(updateTableSettings(input));
-        } catch (err) {
-          toast.error(getErrorMessage(err, "Failed to save table settings."));
-        }
-      });
-    },
-    [],
-  );
+  const saveTableSettings = useCallback((input: TableSettingsInput) => {
+    startActionTransition(async () => {
+      try {
+        await unwrapActionResult(updateTableSettings(input));
+      } catch (err) {
+        toast.error(getErrorMessage(err, "Failed to save table settings."));
+      }
+    });
+  }, []);
 
-  // View mode handler
   const setViewMode = useCallback(
     (mode: ViewMode) => {
       setViewModeState(mode);
@@ -377,7 +431,6 @@ export const AnimeProvider = ({
     [saveTableSettings],
   );
 
-  // Show original title toggle handler
   const setShowOriginalTitle = useCallback(
     (show: boolean) => {
       setShowOriginalTitleState(show);
@@ -386,7 +439,6 @@ export const AnimeProvider = ({
     [saveTableSettings],
   );
 
-  // Show poster in table row toggle handler
   const setShowPosterInTableRow = useCallback(
     (show: boolean) => {
       setShowPosterInTableRowState(show);
@@ -425,8 +477,9 @@ export const AnimeProvider = ({
           },
         );
 
+        const currentStatus = latest.current.status;
         setItems((prev) => {
-          if (status !== "ALL" && created.status !== status) {
+          if (currentStatus !== "ALL" && created.status !== currentStatus) {
             return prev.filter((i) => i.id !== newId);
           }
           return [created, ...prev.filter((i) => i.id !== newId)];
@@ -438,19 +491,23 @@ export const AnimeProvider = ({
         }));
       });
     },
-    [status, runActionTransition, setOptimisticItems, setOptimisticCounts],
+    [runActionTransition, setOptimisticItems, setOptimisticCounts],
   );
 
   // Clears a pending debounced episode save, e.g. before a full update/delete
-  const cancelPendingEpisodeSave = useCallback((id: string) => {
-    const pendingTimer = episodeDebounceTimers.current.get(id);
-    if (pendingTimer) {
-      clearTimeout(pendingTimer);
-      episodeDebounceTimers.current.delete(id);
-      latestEpisodeRef.current.delete(id);
-      originalEpisodesRef.current.delete(id);
-    }
-  }, []);
+  const cancelPendingEpisodeSave = useCallback(
+    (id: string) => {
+      const pendingTimer = episodeDebounceTimers.current.get(id);
+      if (pendingTimer) {
+        clearTimeout(pendingTimer);
+        episodeDebounceTimers.current.delete(id);
+        latestEpisodeRef.current.delete(id);
+        originalEpisodesRef.current.delete(id);
+        episodeSaveStatus.set(id, undefined);
+      }
+    },
+    [episodeSaveStatus],
+  );
 
   // Action: Update Anime (resolves after the server confirms, rejects on failure)
   const handleUpdateAnime = useCallback(
@@ -467,20 +524,24 @@ export const AnimeProvider = ({
         posterUrl: input.posterUrl ?? null,
       };
 
-      const prevItem = itemsRef.current.find((i) => i.id === id);
+      const prevItem = latest.current.items.find((i) => i.id === id);
 
       await runActionTransition(async () => {
         setOptimisticItems({ type: "UPDATE", payload: optimisticItem });
         setOptimisticCounts({ type: "UPDATE", payload: optimisticItem });
 
-        const updated = await toast.promise(unwrapActionResult(updateAnime(id, input)), {
-          loading: "Updating anime...",
-          success: (res) => `"${res.title}" has been updated in your list.`,
-          error: (err) => getErrorMessage(err),
-        });
+        const updated = await toast.promise(
+          unwrapActionResult(updateAnime(id, input)),
+          {
+            loading: "Updating anime...",
+            success: (res) => `"${res.title}" has been updated in your list.`,
+            error: (err) => getErrorMessage(err),
+          },
+        );
 
+        const currentStatus = latest.current.status;
         setItems((prev) => {
-          if (status !== "ALL" && updated.status !== status) {
+          if (currentStatus !== "ALL" && updated.status !== currentStatus) {
             return prev.filter((i) => i.id !== id);
           }
           return prev.map((i) => (i.id === id ? updated : i));
@@ -496,7 +557,6 @@ export const AnimeProvider = ({
       });
     },
     [
-      status,
       runActionTransition,
       cancelPendingEpisodeSave,
       setOptimisticItems,
@@ -513,11 +573,15 @@ export const AnimeProvider = ({
         setOptimisticItems({ type: "DELETE", payload: { id } });
         setOptimisticCounts({ type: "DELETE", payload: { id } });
 
-        const deleted = await toast.promise(unwrapActionResult(deleteAnime(id)), {
-          loading: "Deleting anime...",
-          success: (res) => `"${res.title}" has been deleted from your list.`,
-          error: (err) => getErrorMessage(err),
-        });
+        const deleted = await toast.promise(
+          unwrapActionResult(deleteAnime(id)),
+          {
+            loading: "Deleting anime...",
+            success: (res) =>
+              `"${res.title}" has been deleted from your list.`,
+            error: (err) => getErrorMessage(err),
+          },
+        );
 
         setItems((prev) => prev.filter((i) => i.id !== id));
         setCounts((prev) => ({
@@ -535,19 +599,24 @@ export const AnimeProvider = ({
     ],
   );
 
-  // Action: Update Episode with Debounce
+  // Action: Update Episode with Debounce.
+  // Progress is shown on the stepper itself (pending → saved) instead of a
+  // toast per click; only failures produce a toast.
   const handleUpdateEpisode = useCallback(
-    async (id: string, newEpisode: number) => {
+    (id: string, newEpisode: number) => {
       // 1. Remember original episode for rollback on failure
       if (!originalEpisodesRef.current.has(id)) {
-        const currentItem = itemsRef.current.find((i) => i.id === id);
+        const currentItem = latest.current.items.find((i) => i.id === id);
         if (currentItem) {
           originalEpisodesRef.current.set(id, currentItem.episode);
         }
       }
 
-      // 2. Track latest requested episode
+      // 2. Track latest requested episode and show it as "saving"
       latestEpisodeRef.current.set(id, newEpisode);
+      clearTimeout(savedIndicatorTimers.current.get(id));
+      savedIndicatorTimers.current.delete(id);
+      episodeSaveStatus.set(id, "pending");
 
       // 3. Update local state immediately for instant responsive UI
       setItems((prev) =>
@@ -555,41 +624,47 @@ export const AnimeProvider = ({
       );
 
       // 4. Clear existing debounce timer for this anime
-      const existingTimer = episodeDebounceTimers.current.get(id);
-      if (existingTimer) {
-        clearTimeout(existingTimer);
-      }
+      clearTimeout(episodeDebounceTimers.current.get(id));
 
       // 5. Schedule backend update after user stops clicking
-      const timer = setTimeout(async () => {
+      const timer = setTimeout(() => {
         episodeDebounceTimers.current.delete(id);
         const targetEpisode = latestEpisodeRef.current.get(id);
-        if (targetEpisode === undefined) return;
+        if (targetEpisode === undefined) {
+          episodeSaveStatus.set(id, undefined);
+          return;
+        }
 
         // If returned to original episode, no backend update needed
         const originalEpisode = originalEpisodesRef.current.get(id);
         if (originalEpisode !== undefined && targetEpisode === originalEpisode) {
           latestEpisodeRef.current.delete(id);
           originalEpisodesRef.current.delete(id);
+          episodeSaveStatus.set(id, undefined);
           return;
         }
 
         startActionTransition(async () => {
           try {
-            await toast.promise(
-              unwrapActionResult(updateAnimeEpisode(id, targetEpisode)),
-              {
-                loading: "Updating episode...",
-                success: (res) =>
-                  `Current episode of "${res.title}" has been updated.`,
-                error: (err) => getErrorMessage(err),
-              },
-            );
+            await unwrapActionResult(updateAnimeEpisode(id, targetEpisode));
+
+            // A newer click may already be waiting; it will report its own status
             if (latestEpisodeRef.current.get(id) === targetEpisode) {
               latestEpisodeRef.current.delete(id);
               originalEpisodesRef.current.delete(id);
+              episodeSaveStatus.set(id, "saved");
+              savedIndicatorTimers.current.set(
+                id,
+                setTimeout(() => {
+                  savedIndicatorTimers.current.delete(id);
+                  episodeSaveStatus.set(id, undefined);
+                }, EPISODE_SAVED_INDICATOR_MS),
+              );
             }
-          } catch {
+          } catch (err) {
+            toast.error(
+              getErrorMessage(err, "Failed to save the episode. Please try again."),
+            );
             const rollbackEpisode = originalEpisodesRef.current.get(id);
             if (rollbackEpisode !== undefined) {
               setItems((prev) =>
@@ -600,43 +675,86 @@ export const AnimeProvider = ({
               originalEpisodesRef.current.delete(id);
             }
             latestEpisodeRef.current.delete(id);
+            episodeSaveStatus.set(id, undefined);
           }
         });
-      }, 500);
+      }, EPISODE_SAVE_DEBOUNCE_MS);
 
       episodeDebounceTimers.current.set(id, timer);
     },
-    [],
+    [episodeSaveStatus],
+  );
+
+  const listValue = useMemo<AnimeListContextValue>(
+    () => ({
+      animeList: optimisticItems,
+      hasMore,
+      isLoading,
+      isLoadingMore,
+    }),
+    [optimisticItems, hasMore, isLoading, isLoadingMore],
+  );
+
+  const filterValue = useMemo<AnimeFilterContextValue>(
+    () => ({
+      status,
+      statusCounts: optimisticCounts,
+      totalCount: optimisticCounts.ALL,
+    }),
+    [status, optimisticCounts],
+  );
+
+  const actionsValue = useMemo<AnimeActionsContextValue>(
+    () => ({
+      loadMore,
+      refreshList,
+      setStatus,
+      setSearchQuery,
+      addAnime: handleAddAnime,
+      updateAnime: handleUpdateAnime,
+      deleteAnime: handleDeleteAnime,
+      updateEpisode: handleUpdateEpisode,
+    }),
+    [
+      loadMore,
+      refreshList,
+      handleAddAnime,
+      handleUpdateAnime,
+      handleDeleteAnime,
+      handleUpdateEpisode,
+    ],
+  );
+
+  const tableSettingsValue = useMemo<TableSettingsContextValue>(
+    () => ({
+      viewMode,
+      setViewMode,
+      showOriginalTitle,
+      setShowOriginalTitle,
+      showPosterInTableRow,
+      setShowPosterInTableRow,
+    }),
+    [
+      viewMode,
+      setViewMode,
+      showOriginalTitle,
+      setShowOriginalTitle,
+      showPosterInTableRow,
+      setShowPosterInTableRow,
+    ],
   );
 
   return (
-    <AnimeContext.Provider
-      value={{
-        animeList: optimisticItems,
-        hasMore,
-        isLoading,
-        isLoadingMore,
-        loadMore,
-        refreshList,
-        status,
-        setStatus,
-        query,
-        setQuery,
-        statusCounts: optimisticCounts,
-        totalCount: optimisticCounts.ALL,
-        viewMode,
-        setViewMode,
-        showOriginalTitle,
-        setShowOriginalTitle,
-        showPosterInTableRow,
-        setShowPosterInTableRow,
-        addAnime: handleAddAnime,
-        updateAnime: handleUpdateAnime,
-        deleteAnime: handleDeleteAnime,
-        updateEpisode: handleUpdateEpisode,
-      }}
-    >
-      {children}
-    </AnimeContext.Provider>
+    <AnimeActionsContext.Provider value={actionsValue}>
+      <TableSettingsContext.Provider value={tableSettingsValue}>
+        <EpisodeSaveStatusContext.Provider value={episodeSaveStatus}>
+          <AnimeFilterContext.Provider value={filterValue}>
+            <AnimeListContext.Provider value={listValue}>
+              {children}
+            </AnimeListContext.Provider>
+          </AnimeFilterContext.Provider>
+        </EpisodeSaveStatusContext.Provider>
+      </TableSettingsContext.Provider>
+    </AnimeActionsContext.Provider>
   );
 };

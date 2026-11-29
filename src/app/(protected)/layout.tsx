@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { verifySession } from "@/lib/dal";
-import { getAnimeBatch, getAnimeCounts } from "@/actions/anime";
+import { ANIME_PAGE_SIZE, getAnimeBatch, getAnimeCounts } from "@/data/anime";
 import { getTableSettings } from "@/actions/table-settings";
 import { AnimeProvider } from "@/context/anime-context";
 import { Navbar, NavbarFallback } from "@/components/navbar";
@@ -12,11 +12,15 @@ const ProtectedLayoutContent = async ({
 }: {
   children: React.ReactNode;
 }) => {
-  await verifySession();
+  const { userId } = await verifySession();
 
   const [initialBatch, counts, tableSettings] = await Promise.all([
-    getAnimeBatch({ offset: 0, limit: 25, status: "AIRING" }),
-    getAnimeCounts(),
+    getAnimeBatch(userId, {
+      offset: 0,
+      limit: ANIME_PAGE_SIZE,
+      status: "AIRING",
+    }),
+    getAnimeCounts(userId),
     getTableSettings(),
   ]);
 
