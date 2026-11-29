@@ -31,7 +31,6 @@ import {
 import { updateTableSettings } from "@/actions/table-settings";
 import { ANIME_PAGE_SIZE } from "@/constants/anime";
 import {
-  DEFAULT_LIST_URL_STATE,
   listStateKey,
   parseListUrlState,
   toListSearch,
@@ -146,6 +145,8 @@ interface AnimeProviderProps {
   children: ReactNode;
   initialBatch: AnimeBatchResult;
   initialCounts: AnimeCounts;
+  /** Filters the server used for `initialBatch` */
+  initialListState: ListUrlState;
   initialTableSettings: {
     viewMode: ViewMode;
     showOriginalTitle: boolean;
@@ -157,6 +158,7 @@ export const AnimeProvider = ({
   children,
   initialBatch,
   initialCounts,
+  initialListState,
   initialTableSettings,
 }: AnimeProviderProps) => {
   const [items, setItems] = useState<FilterableAnime[]>(initialBatch.items);
@@ -276,9 +278,10 @@ export const AnimeProvider = ({
     latest.current = { items, status, searchQuery, sort, hasMore, nextOffset };
   }, [items, status, searchQuery, sort, hasMore, nextOffset]);
 
-  // The server renders the first page for the default filters; skip fetching
-  // it again on mount unless the URL asks for something else.
+  // The server rendered the first page for the URL's filters; skip fetching
+  // it again on mount unless the URL changed in between.
   const isFirstMount = useRef(true);
+  const [initialListKey] = useState(() => listStateKey(initialListState));
 
   /** Writes list filters to the URL; useSearchParams then re-renders us. */
   const updateListUrl = useCallback(
@@ -358,10 +361,9 @@ export const AnimeProvider = ({
   useEffect(() => {
     if (isFirstMount.current) {
       isFirstMount.current = false;
-      const isDefault =
-        listStateKey({ status, query: searchQuery, sort }) ===
-        listStateKey(DEFAULT_LIST_URL_STATE);
-      if (isDefault) return;
+      const matchesServer =
+        listStateKey({ status, query: searchQuery, sort }) === initialListKey;
+      if (matchesServer) return;
     }
 
     const { requestId, signal } = startListRequest();
@@ -386,7 +388,7 @@ export const AnimeProvider = ({
           setIsLoading(false);
         }
       });
-  }, [status, searchQuery, sort, startListRequest]);
+  }, [status, searchQuery, sort, initialListKey, startListRequest]);
 
   // Infinite scroll loader
   const loadMore = useCallback(async () => {
