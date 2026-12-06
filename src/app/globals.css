@@ -152,3 +152,173 @@
     animation-range: entry 0% cover 25%;
   }
 }
+
+/* Sakura loader (components/sakura-loader.tsx) */
+@keyframes sakura-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sakura-pulse {
+  0%,
+  100% {
+    opacity: 0.8;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes sakura-fade {
+  0%,
+  100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* A petal drifts down on an S-shaped path while flipping in 3D, so it shows
+   its edge and back like a real one. --flip (+1 / -1) sets the flip direction. */
+@keyframes sakura-fall {
+  0% {
+    opacity: 0;
+    transform: perspective(160px) translate3d(0, -20%, 0)
+      rotate3d(1, 0.4, 0.2, 0deg);
+  }
+  15% {
+    opacity: 0.9;
+  }
+  30% {
+    transform: perspective(160px) translate3d(var(--sway, 20px), 600%, 0)
+      rotate3d(1, 0.4, 0.2, calc(var(--flip, 1) * 160deg));
+  }
+  65% {
+    transform: perspective(160px)
+      translate3d(calc(var(--sway, 20px) * -0.7), 1200%, 0)
+      rotate3d(1, 0.4, 0.2, calc(var(--flip, 1) * 360deg));
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(160px)
+      translate3d(calc(var(--sway, 20px) * 0.4), 1800%, 0)
+      rotate3d(1, 0.4, 0.2, calc(var(--flip, 1) * 540deg));
+  }
+}
+
+/* The flower blooms: petals unfurl one after another from a bud, overshoot
+   slightly, hold open, then close again and repeat. */
+@keyframes sakura-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.1) rotate(-35deg);
+  }
+  4% {
+    opacity: 1;
+  }
+  16% {
+    transform: scale(1.1) rotate(5deg);
+  }
+  24%,
+  82% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.1) rotate(-35deg);
+  }
+}
+
+@keyframes sakura-bloom-center {
+  0%,
+  100% {
+    transform: scale(0);
+  }
+  14% {
+    transform: scale(1.35);
+  }
+  22%,
+  82% {
+    transform: scale(1);
+  }
+}
+
+/* The caption fades in together with the flower instead of before it */
+@keyframes sakura-appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sakura-bounce {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  30% {
+    transform: translateY(-5px) scale(1.08);
+  }
+}
+
+@utility animate-sakura-spin {
+  animation: sakura-spin 8s linear infinite;
+}
+
+@utility animate-sakura-pulse {
+  animation: sakura-pulse 2.4s ease-in-out infinite;
+}
+
+@utility animate-sakura-fall {
+  animation: sakura-fall var(--dur, 6s) linear var(--delay, 0s) infinite;
+}
+
+/* Petal layers fill the flower box, so their default centre origin is the
+   flower centre. `backwards` keeps petals hidden during their stagger delay. */
+@utility animate-sakura-bloom {
+  animation: sakura-bloom 5s ease-in-out calc(var(--i, 0) * 0.08s) infinite
+    backwards;
+}
+
+@utility animate-sakura-bloom-center {
+  animation: sakura-bloom-center 5s ease-in-out 0.25s infinite backwards;
+}
+
+@utility animate-sakura-appear {
+  animation: sakura-appear 0.5s ease-out 0.5s both;
+}
+
+/* Each caption character (and dot) jumps in turn, set by --i */
+@utility animate-sakura-bounce {
+  animation: sakura-bounce 1.6s ease-in-out calc(var(--i, 0) * 0.1s) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sakura-spin,
+  .animate-sakura-fall,
+  .animate-sakura-bounce,
+  .animate-sakura-bloom,
+  .animate-sakura-bloom-center,
+  .animate-sakura-appear {
+    animation: none;
+  }
+  .animate-sakura-fall {
+    display: none;
+  }
+  .animate-sakura-pulse {
+    animation: sakura-fade 2.4s ease-in-out infinite;
+  }
+}

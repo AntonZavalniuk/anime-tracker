@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/dal";
+import { SakuraLoader } from "@/components/sakura-loader";
 import { UserSettings } from "@/components/user-settings";
 
 export const metadata: Metadata = {
@@ -21,7 +22,7 @@ const UserSettingsData = async () => {
 export default function SettingsPage() {
   return (
     <div className="relative flex-1 overflow-x-clip bg-transparent">
-      <Suspense fallback={null}>
+      <Suspense fallback={<SakuraLoader />}>
         <UserSettingsData />
       </Suspense>
     </div>

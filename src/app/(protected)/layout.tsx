@@ -8,6 +8,7 @@ import { LIST_SEARCH_HEADER } from "@/constants";
 import { parseListUrlState } from "@/lib/list-url-state";
 import { AnimeProvider } from "@/context/anime-context";
 import { Navbar, NavbarFallback } from "@/components/navbar";
+import { SakuraLoader } from "@/components/sakura-loader";
 import { ScrollToTopButton } from "@/components/scroll-to-top-button";
 import { Toaster } from "@/components/ui/toast";
 
@@ -60,7 +61,14 @@ export default function ProtectedLayout({
 }) {
   return (
     <div className="flex min-h-screen flex-col bg-transparent font-sans selection:bg-indigo-500/20 selection:text-indigo-500">
-      <Suspense fallback={<NavbarFallback />}>
+      <Suspense
+        fallback={
+          <>
+            <NavbarFallback />
+            <SakuraLoader />
+          </>
+        }
+      >
         <ProtectedLayoutContent>{children}</ProtectedLayoutContent>
       </Suspense>
       <ScrollToTopButton />
