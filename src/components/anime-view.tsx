@@ -9,6 +9,7 @@ import {
   useTableSettings,
 } from "@/context/anime-context";
 import { AnimeEmptyState } from "@/components/anime-empty-state";
+import { SakuraLoader } from "@/components/sakura-loader";
 import { cn } from "@/lib/utils";
 import { AnimeGrid } from "@/components/anime-grid";
 import { AnimeList } from "@/components/anime-list";
@@ -56,15 +57,7 @@ export const AnimeView = () => {
   }, [hasMore, isLoadingMore, isLoading, loadMore]);
 
   if (isLoading && animeList.length === 0) {
-    return (
-      <div
-        role="status"
-        className="flex min-h-64 items-center justify-center py-12"
-      >
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-        <span className="sr-only">Loading your anime…</span>
-      </div>
-    );
+    return <SakuraLoader size="inline" />;
   }
 
   return (
