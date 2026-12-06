@@ -1,4 +1,5 @@
 import type {
+  AnimeSort,
   FilterableAnime,
   ImportAnimeInput,
   TableSettings,
@@ -24,6 +25,31 @@ export const moveToFront = <T extends { id: string }>(
   const index = items.findIndex((item) => item.id === id);
   if (index <= 0) return items;
   return [items[index], ...items.slice(0, index), ...items.slice(index + 1)];
+};
+
+/**
+ * Puts `item` where the server's ordering would place it among the loaded
+ * `items` ("updated": first; "title": by title, then id). An existing entry
+ * with the same id is replaced. When the item sorts after every loaded item
+ * and more pages exist, it belongs to a page that isn't loaded yet, so it is
+ * left out (loadMore will bring it in).
+ */
+export const placeBySort = <T extends { id: string; title: string }>(
+  items: T[],
+  item: T,
+  sort: AnimeSort,
+  hasMore: boolean,
+): T[] => {
+  const rest = items.filter((i) => i.id !== item.id);
+  if (sort === "updated") return [item, ...rest];
+
+  const index = rest.findIndex(
+    (i) =>
+      item.title.localeCompare(i.title) < 0 ||
+      (item.title.localeCompare(i.title) === 0 && item.id < i.id),
+  );
+  if (index === -1) return hasMore ? rest : [...rest, item];
+  return [...rest.slice(0, index), item, ...rest.slice(index)];
 };
 
 /** Export format: everything needed to import the anime again, without ids. */

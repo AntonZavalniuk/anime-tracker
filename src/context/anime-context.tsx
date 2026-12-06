@@ -37,7 +37,7 @@ import {
   type ListUrlState,
 } from "@/lib/list-url-state";
 import { fetchAnimeBatch, fetchAnimeCounts } from "@/lib/anime-api";
-import { moveToFront } from "@/lib/anime-mappers";
+import { moveToFront, placeBySort } from "@/lib/anime-mappers";
 import { toast } from "@/lib/toast";
 import { getErrorMessage } from "@/lib/errors";
 import { unwrapActionResult } from "@/lib/action-result";
@@ -202,7 +202,7 @@ export const AnimeProvider = ({
           if (currentItems.some((item) => item.id === action.payload.id)) {
             return currentItems;
           }
-          return [action.payload, ...currentItems];
+          return placeBySort(currentItems, action.payload, sort, hasMore);
         }
         case "UPDATE": {
           if (status !== "ALL" && action.payload.status !== status) {
@@ -548,7 +548,12 @@ export const AnimeProvider = ({
           if (currentStatus !== "ALL" && created.status !== currentStatus) {
             return prev.filter((i) => i.id !== newId);
           }
-          return [created, ...prev.filter((i) => i.id !== newId)];
+          return placeBySort(
+            prev.filter((i) => i.id !== newId),
+            created,
+            latest.current.sort,
+            latest.current.hasMore,
+          );
         });
         setCounts((prev) => ({
           ...prev,
@@ -595,10 +600,12 @@ export const AnimeProvider = ({
           if (currentStatus !== "ALL" && updated.status !== currentStatus) {
             return prev.filter((i) => i.id !== id);
           }
-          const next = prev.map((i) => (i.id === id ? updated : i));
-          return latest.current.sort === "updated"
-            ? moveToFront(next, id)
-            : next;
+          return placeBySort(
+            prev,
+            updated,
+            latest.current.sort,
+            latest.current.hasMore,
+          );
         });
 
         if (prevItem && prevItem.status !== updated.status) {

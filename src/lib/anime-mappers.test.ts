@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { toExportedAnime, toFilterableAnime, toTableSettings } from "./anime-mappers";
+import {
+  placeBySort,
+  toExportedAnime,
+  toFilterableAnime,
+  toTableSettings,
+} from "./anime-mappers";
 
 const row = {
   id: "abc",
@@ -51,5 +56,58 @@ describe("toTableSettings", () => {
       showOriginalTitle: false,
       showPosterInTableRow: true,
     });
+  });
+});
+
+describe("placeBySort", () => {
+  const a = (id: string, title: string) => ({ id, title });
+  const list = [a("1", "Bleach"), a("2", "One Piece")];
+  const ids = (items: { id: string }[]) => items.map((i) => i.id);
+
+  it("puts the item first when sorted by update", () => {
+    expect(ids(placeBySort(list, a("3", "Naruto"), "updated", false))).toEqual([
+      "3",
+      "1",
+      "2",
+    ]);
+  });
+
+  it("inserts by title in the middle, at the start and at the end", () => {
+    expect(ids(placeBySort(list, a("3", "Naruto"), "title", false))).toEqual([
+      "1",
+      "3",
+      "2",
+    ]);
+    expect(ids(placeBySort(list, a("3", "Akira"), "title", false))).toEqual([
+      "3",
+      "1",
+      "2",
+    ]);
+    expect(ids(placeBySort(list, a("3", "Zetsuen"), "title", false))).toEqual([
+      "1",
+      "2",
+      "3",
+    ]);
+  });
+
+  it("leaves out an item that belongs to a page that is not loaded yet", () => {
+    expect(ids(placeBySort(list, a("3", "Zetsuen"), "title", true))).toEqual([
+      "1",
+      "2",
+    ]);
+  });
+
+  it("breaks title ties by id", () => {
+    expect(ids(placeBySort(list, a("0", "Bleach"), "title", false))).toEqual([
+      "0",
+      "1",
+      "2",
+    ]);
+  });
+
+  it("replaces an existing entry instead of duplicating it", () => {
+    expect(
+      ids(placeBySort(list, a("1", "Zetsuen"), "title", false)),
+    ).toEqual(["2", "1"]);
   });
 });
