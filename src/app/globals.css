@@ -322,3 +322,49 @@
     animation: sakura-fade 2.4s ease-in-out infinite;
   }
 }
+
+/* Paper lantern on the auth pages (components/auth-lantern-scene.tsx) */
+/* The flame catches: a short flicker, then it settles */
+@keyframes lantern-ignite {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.8;
+  }
+  40% {
+    opacity: 0.3;
+  }
+  60% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* A lit candle breathes slowly */
+@keyframes lantern-glow {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.82;
+  }
+}
+
+@utility animate-lantern-lit {
+  animation:
+    lantern-ignite 0.9s ease-out forwards,
+    lantern-glow 3.2s ease-in-out 0.9s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-lantern-lit {
+    animation: none;
+  }
+}

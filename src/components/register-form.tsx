@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { Mail, Lock, User, UserPlus, Loader2 } from "lucide-react";
+import { AuthLanternScene } from "@/components/auth-lantern-scene";
 import { AuthLogo } from "@/components/auth-logo";
 import { FormInput } from "@/components/form-input";
 import { register as registerAction } from "@/actions/auth";
@@ -40,86 +41,84 @@ export const RegisterForm = () => {
   });
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-transparent px-4 py-12">
-      <div className="w-full max-w-md">
-        <AuthLogo subtitle="Create an account" />
+    <AuthLanternScene>
+      <AuthLogo subtitle="Create an account" />
 
-        {/* Card */}
-        <div className="rounded-2xl border border-border/50 bg-card/60 p-8 shadow-2xl shadow-black/10 backdrop-blur-xl">
-          <form onSubmit={onSubmit} className="space-y-5" noValidate>
-            {/* Global error */}
-            {state?.message && !state.errors && (
-              <div className="rounded-xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">
-                {state.message}
-              </div>
+      {/* Card */}
+      <div className="rounded-2xl border border-border/50 bg-card/60 p-8 shadow-2xl shadow-black/10 backdrop-blur-xl">
+        <form onSubmit={onSubmit} className="space-y-5" noValidate>
+          {/* Global error */}
+          {state?.message && !state.errors && (
+            <div className="rounded-xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">
+              {state.message}
+            </div>
+          )}
+
+          {/* Email */}
+          <FormInput
+            id="email"
+            type="email"
+            label="Email"
+            icon={Mail}
+            autoComplete="email"
+            placeholder="you@example.com"
+            error={errors.email?.message ?? state?.errors?.email?.[0]}
+            {...register("email")}
+          />
+
+          {/* Username */}
+          <FormInput
+            id="username"
+            type="text"
+            label="Username"
+            icon={User}
+            autoComplete="username"
+            placeholder="zephyrus"
+            error={errors.username?.message ?? state?.errors?.username?.[0]}
+            {...register("username")}
+          />
+
+          {/* Password */}
+          <FormInput
+            id="password"
+            type="password"
+            label="Password"
+            icon={Lock}
+            autoComplete="new-password"
+            placeholder="••••••••"
+            error={errors.password?.message ?? state?.errors?.password?.[0]}
+            {...register("password")}
+          />
+
+          {/* Submit */}
+          <Button
+            type="submit"
+            disabled={pending}
+            variant="brand"
+            size="form"
+            className="w-full"
+          >
+            {pending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <UserPlus className="h-4 w-4" />
             )}
+            {pending ? "Creating account..." : "Sign Up"}
+          </Button>
+        </form>
 
-            {/* Email */}
-            <FormInput
-              id="email"
-              type="email"
-              label="Email"
-              icon={Mail}
-              autoComplete="email"
-              placeholder="you@example.com"
-              error={errors.email?.message ?? state?.errors?.email?.[0]}
-              {...register("email")}
-            />
-
-            {/* Username */}
-            <FormInput
-              id="username"
-              type="text"
-              label="Username"
-              icon={User}
-              autoComplete="username"
-              placeholder="zephyrus"
-              error={errors.username?.message ?? state?.errors?.username?.[0]}
-              {...register("username")}
-            />
-
-            {/* Password */}
-            <FormInput
-              id="password"
-              type="password"
-              label="Password"
-              icon={Lock}
-              autoComplete="new-password"
-              placeholder="••••••••"
-              error={errors.password?.message ?? state?.errors?.password?.[0]}
-              {...register("password")}
-            />
-
-            {/* Submit */}
-            <Button
-              type="submit"
-              disabled={pending}
-              variant="brand"
-              size="form"
-              className="w-full"
+        <div className="mt-6 text-center">
+          <p className="text-sm text-muted-foreground">
+            Already have an account?{" "}
+            <Link
+              href={NAVIGATION_LINKS.login}
+              className="font-medium text-indigo-500 transition-colors hover:text-indigo-400"
             >
-              {pending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <UserPlus className="h-4 w-4" />
-              )}
-              {pending ? "Creating account..." : "Sign Up"}
-            </Button>
-          </form>
-
-          <div className="mt-6 text-center">
-            <p className="text-sm text-muted-foreground">
-              Already have an account?{" "}
-              <Link
-                href={NAVIGATION_LINKS.login}
-                className="font-medium text-indigo-500 transition-colors hover:text-indigo-400"
-              >
-                Sign in
-              </Link>
-            </p>
-          </div>
+              Sign in
+            </Link>
+          </p>
         </div>
       </div>
-    </div>
+    </AuthLanternScene>
   );
 };
