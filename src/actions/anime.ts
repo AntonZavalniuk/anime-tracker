@@ -1,10 +1,13 @@
 "use server";
 
 import { createId } from "@paralleldrive/cuid2";
+import { updateTag } from "next/cache";
 import { Temporal } from "temporal-polyfill";
 import type { z } from "zod";
 
 import { verifySession } from "@/lib/dal";
+import { getAnimeCounts } from "@/data/anime";
+import { animeTag } from "@/lib/cache-tags";
 import {
   ExpectedError,
   toActionResult,
@@ -23,10 +26,14 @@ import {
 } from "@/validation-schemas/anime";
 import { db } from "@/prisma/db";
 import type {
+  AnimeCounts,
   FilterableAnime,
   ImportAnimeInput,
   UpdateAnimeInput,
 } from "@/types/anime";
+
+/** What add/update/delete return: the result plus fresh tab counters. */
+export type WithCounts<T> = T & { counts: AnimeCounts };
 
 const DUPLICATE_ANIME_MESSAGE =
   "This anime (same title and season) is already in your list.";
@@ -46,57 +53,99 @@ const findDuplicateId = async (
   return existing?.id ?? null;
 };
 
+/** Postgres unique violation (SQLSTATE 23505), also when wrapped in a `cause`. */
+const isUniqueViolation = (error: unknown): boolean => {
+  let current: unknown = error;
+  for (let depth = 0; current && depth < 5; depth++) {
+    const { sqlState, code, cause } = current as {
+      sqlState?: string;
+      code?: string;
+      cause?: unknown;
+    };
+    if (sqlState === "23505" || code === "23505") return true;
+    current = cause;
+  }
+  return false;
+};
+
+/**
+ * A failed write is most likely the unique index on (user, title, season), so
+ * duplicates are detected from the error instead of a read before every write.
+ * If the error doesn't say so, the old lookup decides; anything else is rethrown.
+ */
+const throwDuplicateOrRethrow = async (
+  error: unknown,
+  userId: string,
+  title: string,
+  season: number,
+  ownId?: string,
+): Promise<never> => {
+  if (isUniqueViolation(error)) {
+    throw new ExpectedError(DUPLICATE_ANIME_MESSAGE);
+  }
+  const duplicateId = await findDuplicateId(userId, title, season);
+  if (duplicateId && duplicateId !== ownId) {
+    throw new ExpectedError(DUPLICATE_ANIME_MESSAGE);
+  }
+  throw error;
+};
+
+/** Expires the user's cached list and returns the up-to-date counters. */
+const refreshAnimeData = async (userId: string): Promise<AnimeCounts> => {
+  updateTag(animeTag(userId));
+  return getAnimeCounts(userId);
+};
+
 export const addNewAnime = async (
   data: UpdateAnimeInput,
-): Promise<ActionResult<FilterableAnime>> =>
+): Promise<ActionResult<WithCounts<{ anime: FilterableAnime }>>> =>
   toActionResult(async () => {
     const { userId } = await verifySession();
 
     const { id: customId, ...fields } = parseOrThrow(AnimeInputSchema, data);
-
-    if (await findDuplicateId(userId, fields.title, fields.season)) {
-      throw new ExpectedError(DUPLICATE_ANIME_MESSAGE);
-    }
 
     const anime = await db.orm.public.Anime.create({
       ...fields,
       id: customId || createId(),
       userId,
       updatedAt: Temporal.Now.plainDateTimeISO(),
-    });
+    }).catch((error: unknown) =>
+      throwDuplicateOrRethrow(error, userId, fields.title, fields.season),
+    );
 
-    return toFilterableAnime(anime);
+    return {
+      anime: toFilterableAnime(anime),
+      counts: await refreshAnimeData(userId),
+    };
   });
 
 export const updateAnime = async (
   id: string,
   data: UpdateAnimeInput,
-): Promise<ActionResult<FilterableAnime>> =>
+): Promise<ActionResult<WithCounts<{ anime: FilterableAnime }>>> =>
   toActionResult(async () => {
     const { userId } = await verifySession();
 
     id = parseOrThrow(AnimeIdSchema, id);
     const fields = parseOrThrow(AnimeFieldsSchema, data);
 
-    const duplicateId = await findDuplicateId(
-      userId,
-      fields.title,
-      fields.season,
-    );
-    if (duplicateId && duplicateId !== id) {
-      throw new ExpectedError(DUPLICATE_ANIME_MESSAGE);
-    }
-
-    const anime = await db.orm.public.Anime.where({ id, userId }).update({
-      ...fields,
-      updatedAt: Temporal.Now.plainDateTimeISO(),
-    });
+    const anime = await db.orm.public.Anime.where({ id, userId })
+      .update({
+        ...fields,
+        updatedAt: Temporal.Now.plainDateTimeISO(),
+      })
+      .catch((error: unknown) =>
+        throwDuplicateOrRethrow(error, userId, fields.title, fields.season, id),
+      );
 
     if (!anime) {
       throw new ExpectedError(NOT_FOUND_MESSAGE);
     }
 
-    return toFilterableAnime(anime);
+    return {
+      anime: toFilterableAnime(anime),
+      counts: await refreshAnimeData(userId),
+    };
   });
 
 export const deleteAnime = async (id: string) =>
@@ -111,7 +160,12 @@ export const deleteAnime = async (id: string) =>
       throw new ExpectedError(NOT_FOUND_MESSAGE);
     }
 
-    return { id: anime.id, title: anime.title, status: anime.status };
+    return {
+      id: anime.id,
+      title: anime.title,
+      status: anime.status,
+      counts: await refreshAnimeData(userId),
+    };
   });
 
 export const updateAnimeEpisode = async (id: string, newEpisode: number) =>
@@ -129,6 +183,8 @@ export const updateAnimeEpisode = async (id: string, newEpisode: number) =>
     if (!updated) {
       throw new ExpectedError(NOT_FOUND_MESSAGE);
     }
+
+    updateTag(animeTag(userId));
 
     return { id: updated.id, episode: updated.episode, title: updated.title };
   });
@@ -211,6 +267,8 @@ export const importAnimeList = async (
         })),
       );
     });
+
+    updateTag(animeTag(userId));
 
     return {
       createdCount,

@@ -252,16 +252,6 @@ export const AnimeProvider = ({
     },
   );
 
-  // Counters count anime (groups of seasons), which is easiest to get right
-  // on the server, so they are refetched after every change.
-  const refreshCounts = useCallback(async () => {
-    try {
-      setCounts(await fetchAnimeCounts());
-    } catch {
-      // Counters catch up on the next refresh; the change itself succeeded
-    }
-  }, []);
-
   // Latest state for callbacks that must keep a stable identity
   const latest = useRef({
     items,
@@ -529,11 +519,11 @@ export const AnimeProvider = ({
       await runActionTransition(async () => {
         setOptimisticItems({ type: "ADD", payload: optimisticItem });
 
-        const created = await toast.promise(
+        const { anime: created, counts: newCounts } = await toast.promise(
           unwrapActionResult(addNewAnime({ ...input, id: newId })),
           {
             loading: "Adding anime...",
-            success: (res) => `"${res.title}" has been added to your list.`,
+            success: (res) => `"${res.anime.title}" has been added to your list.`,
             error: (err) => getErrorMessage(err),
           },
         );
@@ -551,10 +541,10 @@ export const AnimeProvider = ({
             currentStatus,
           ),
         );
-        void refreshCounts();
+        setCounts(newCounts);
       });
     },
-    [runActionTransition, setOptimisticItems, refreshCounts],
+    [runActionTransition, setOptimisticItems],
   );
 
   // Action: Update Anime (resolves after the server confirms, rejects on failure)
@@ -577,11 +567,11 @@ export const AnimeProvider = ({
       await runActionTransition(async () => {
         setOptimisticItems({ type: "UPDATE", payload: optimisticItem });
 
-        const updated = await toast.promise(
+        const { anime: updated, counts: newCounts } = await toast.promise(
           unwrapActionResult(updateAnime(id, input)),
           {
             loading: "Updating anime...",
-            success: (res) => `"${res.title}" has been updated in your list.`,
+            success: (res) => `"${res.anime.title}" has been updated in your list.`,
             error: (err) => getErrorMessage(err),
           },
         );
@@ -608,15 +598,10 @@ export const AnimeProvider = ({
           }
           return next;
         });
-        void refreshCounts();
+        setCounts(newCounts);
       });
     },
-    [
-      runActionTransition,
-      cancelPendingEpisodeSave,
-      setOptimisticItems,
-      refreshCounts,
-    ],
+    [runActionTransition, cancelPendingEpisodeSave, setOptimisticItems],
   );
 
   // Action: Delete Anime (resolves after the server confirms, rejects on failure)
@@ -644,15 +629,10 @@ export const AnimeProvider = ({
             latest.current.status,
           ),
         );
-        void refreshCounts();
+        setCounts(deleted.counts);
       });
     },
-    [
-      runActionTransition,
-      cancelPendingEpisodeSave,
-      setOptimisticItems,
-      refreshCounts,
-    ],
+    [runActionTransition, cancelPendingEpisodeSave, setOptimisticItems],
   );
 
   // Episode change + a one-click "mark as completed" when the last episode

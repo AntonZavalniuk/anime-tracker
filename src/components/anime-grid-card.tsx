@@ -41,6 +41,7 @@ const AnimeGridCardComponent = ({
         <AnimePoster
           src={posterUrl}
           alt={item.title}
+          size="preview"
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
       ) : (
