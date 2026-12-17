@@ -1,6 +1,7 @@
 "use server";
 
 import { createId } from "@paralleldrive/cuid2";
+import { updateTag } from "next/cache";
 import { Temporal } from "temporal-polyfill";
 
 import { verifySession } from "@/lib/dal";
@@ -11,6 +12,7 @@ import {
   parseOrThrow,
 } from "@/validation-schemas/anime";
 import { db } from "@/prisma/db";
+import { tableSettingsTag } from "@/lib/cache-tags";
 import type { UpdateTableSettingsInput } from "@/types/anime";
 
 export const updateTableSettings = async (
@@ -36,4 +38,6 @@ export const updateTableSettings = async (
         updatedAt,
       });
     }
+
+    updateTag(tableSettingsTag(userId));
   });

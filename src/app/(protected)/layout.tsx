@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { headers } from "next/headers";
-import { verifySession } from "@/lib/dal";
+import { getCurrentUser, verifySession } from "@/lib/dal";
 import { getAnimeBatch, getAnimeCounts } from "@/data/anime";
 import { getTableSettings } from "@/data/table-settings";
 import { ANIME_PAGE_SIZE } from "@/constants/anime";
@@ -25,7 +25,10 @@ const ProtectedLayoutContent = async ({
     new URLSearchParams((await headers()).get(LIST_SEARCH_HEADER) ?? ""),
   );
 
-  const [initialBatch, counts, tableSettings] = await Promise.all([
+  // getCurrentUser is started here too so the navbar does not wait for the
+  // list first (its result is shared through React `cache`).
+  const [, initialBatch, counts, tableSettings] = await Promise.all([
+    getCurrentUser(),
     getAnimeBatch(userId, {
       offset: 0,
       limit: ANIME_PAGE_SIZE,

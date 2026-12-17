@@ -1,11 +1,17 @@
 import "server-only";
 
 import { cache } from "react";
+import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/prisma/db";
 import { AnimeStatusSchema, parseOrThrow } from "@/validation-schemas/anime";
 import { ANIME_PAGE_SIZE, DEFAULT_SORT } from "@/constants/anime";
 import { toFilterableAnime } from "@/lib/anime-mappers";
-import { countGroups, selectGroupPage } from "@/lib/anime-groups";
+import {
+  countGroups,
+  selectGroupPage,
+  type GroupableAnime,
+} from "@/lib/anime-groups";
+import { animeTag } from "@/lib/cache-tags";
 import type {
   AnimeBatchResult,
   AnimeCounts,
@@ -15,10 +21,25 @@ import type {
 const MAX_PAGE_SIZE = 100;
 const MAX_QUERY_LENGTH = 200;
 
-/** Every season row of the user; shared by the list and the counters of one request. */
-const getUserAnimeRows = cache(async (userId: string) =>
-  db.orm.public.Anime.where({ userId }).all(),
-);
+/**
+ * Every season row of the user, cached until an action changes the user's
+ * anime (it expires the tag). Rows are plain objects: cached values must be
+ * serializable, which database rows with Temporal timestamps are not.
+ */
+const loadUserAnimeRows = async (userId: string): Promise<GroupableAnime[]> => {
+  "use cache";
+  cacheLife("days");
+  cacheTag(animeTag(userId));
+
+  const rows = await db.orm.public.Anime.where({ userId }).all();
+  return rows.map((row) => ({
+    ...toFilterableAnime(row),
+    updatedAt: String(row.updatedAt),
+  }));
+};
+
+/** React `cache` on top: the list and the counters of one request share one read. */
+const getUserAnimeRows = cache(loadUserAnimeRows);
 
 /**
  * Reads live here (not in "use server" files) so they are not exposed as

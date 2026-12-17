@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { updateTag } from "next/cache";
 import bcrypt from "bcrypt";
 import { createId } from "@paralleldrive/cuid2";
 import { Temporal } from "temporal-polyfill";
@@ -9,6 +10,7 @@ import { db } from "@/prisma/db";
 import { and, or, not } from "@prisma/orm-postgres/orm-client";
 import { createSession, deleteSession } from "@/lib/session";
 import { verifySession } from "@/lib/dal";
+import { userTag } from "@/lib/cache-tags";
 import { NAVIGATION_LINKS } from "@/constants";
 import { DEFAULT_TABLE_SETTINGS } from "@/constants/anime";
 import {
@@ -139,6 +141,7 @@ export const updateUsername = async (
     username,
     updatedAt: Temporal.Now.plainDateTimeISO(),
   });
+  updateTag(userTag(userId));
 
   return { message: "✅ Username updated successfully" };
 };
