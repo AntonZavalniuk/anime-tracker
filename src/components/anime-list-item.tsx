@@ -2,13 +2,17 @@
 
 import { memo } from "react";
 import { Pencil, Trash2 } from "lucide-react";
-import type { FilterableAnime } from "@/types/anime";
+import type { AnimeGroup, FilterableAnime, StatusFilter } from "@/types/anime";
+import { AnimeSeasonPicker } from "@/components/anime-season-picker";
+import { useSelectedSeason } from "@/hooks/use-selected-season";
+import { sameSeasons } from "@/lib/anime-groups";
 import { AnimePoster } from "@/components/anime-poster";
 import { AnimeStatusBadge } from "@/components/anime-status-badge";
 import { AnimeEpisodeStepper } from "@/components/anime-episode-stepper";
 
 type AnimeListItemProps = {
-  item: FilterableAnime;
+  group: AnimeGroup;
+  status: StatusFilter;
   showOriginalTitle: boolean;
   showPosterInTableRow: boolean;
   onEdit: (item: FilterableAnime) => void;
@@ -17,21 +21,28 @@ type AnimeListItemProps = {
 };
 
 const AnimeListItemComponent = ({
-  item,
+  group,
+  status,
   showOriginalTitle,
   showPosterInTableRow,
   onEdit,
   onDelete,
   onEpisodeChange,
-}: AnimeListItemProps) => (
+}: AnimeListItemProps) => {
+  const { selected: item, posterUrl, select } = useSelectedSeason(
+    group,
+    status,
+  );
+
+  return (
   <li className="animate-scroll-entry flex items-center justify-between gap-3 sm:gap-6 py-3 px-2 sm:px-3 rounded-xl transition-colors hover:bg-accent/40">
     {/* Title, Original Title, Season Badge */}
     <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
       {showPosterInTableRow && (
         <div className="h-10.5 w-7.5 shrink-0 overflow-hidden rounded-md bg-muted/60">
-          {item.posterUrl ? (
+          {posterUrl ? (
             <AnimePoster
-              src={item.posterUrl}
+              src={posterUrl}
               alt=""
               size="x96"
               className="h-full w-full object-cover"
@@ -49,9 +60,11 @@ const AnimeListItemComponent = ({
           >
             {item.title}
           </p>
-          <span className="shrink-0 rounded-md border border-border/60 bg-muted/70 px-1.5 py-0.5 text-[11px] font-bold text-foreground">
-            S{item.season || 1}
-          </span>
+          <AnimeSeasonPicker
+            seasons={group.seasons}
+            selectedId={item.id}
+            onSelect={select}
+          />
         </div>
 
         {showOriginalTitle && item.originalTitle && (
@@ -100,6 +113,17 @@ const AnimeListItemComponent = ({
       </div>
     </div>
   </li>
-);
+  );
+};
 
-export const AnimeListItem = memo(AnimeListItemComponent);
+export const AnimeListItem = memo(
+  AnimeListItemComponent,
+  (prev, next) =>
+    sameSeasons(prev.group, next.group) &&
+    prev.status === next.status &&
+    prev.showOriginalTitle === next.showOriginalTitle &&
+    prev.showPosterInTableRow === next.showPosterInTableRow &&
+    prev.onEdit === next.onEdit &&
+    prev.onDelete === next.onDelete &&
+    prev.onEpisodeChange === next.onEpisodeChange,
+);

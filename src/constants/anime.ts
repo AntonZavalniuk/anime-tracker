@@ -64,7 +64,8 @@ export const ANIME_STATUS_OPTIONS = ANIME_STATUSES.map((value) => ({
   label: ANIME_STATUS_CONFIG[value].label,
 }));
 
+/** Only two tabs: everything, and anime with a season airing now */
 export const STATUS_FILTER_TABS: { value: StatusFilter; label: string }[] = [
   { value: "ALL", label: "All" },
-  ...ANIME_STATUS_OPTIONS,
+  { value: "AIRING", label: "Watching" },
 ];

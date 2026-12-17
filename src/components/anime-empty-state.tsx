@@ -3,7 +3,7 @@
 import { Film, Plus, SearchX } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ANIME_STATUS_CONFIG } from "@/constants/anime";
+import { STATUS_FILTER_TABS } from "@/constants/anime";
 import type { StatusFilter } from "@/types/anime";
 
 type EmptyStateAction = {
@@ -31,6 +31,8 @@ export const AnimeEmptyState = ({
   onClearSearch,
   onShowAll,
 }: AnimeEmptyStateProps) => {
+  const tabLabel =
+    STATUS_FILTER_TABS.find((tab) => tab.value === status)?.label ?? "";
   let icon: LucideIcon = Film;
   let title: string;
   let description: string;
@@ -47,18 +49,17 @@ export const AnimeEmptyState = ({
     description =
       status === "ALL"
         ? "Try a different title or the original name."
-        : `Nothing matches in ${ANIME_STATUS_CONFIG[status].label}. Try all statuses or a different title.`;
+        : `Nothing matches in ${tabLabel}. Try All or a different title.`;
     actions = [
       { label: "Clear search", onClick: onClearSearch, primary: true },
       ...(status === "ALL"
         ? []
-        : [{ label: "Search all statuses", onClick: onShowAll }]),
+        : [{ label: "Search all", onClick: onShowAll }]),
     ];
   } else {
-    const label =
-      status === "ALL" ? "" : ANIME_STATUS_CONFIG[status].label.toLowerCase();
-    title = `No ${label} anime yet`;
-    description = "Anime you mark with this status will show up here.";
+    title = "Nothing is airing in your list";
+    description =
+      "Anime with a season marked as Airing will show up here.";
     actions = [
       { label: "Show all", onClick: onShowAll, primary: true },
       { label: "Add anime", onClick: onAdd },

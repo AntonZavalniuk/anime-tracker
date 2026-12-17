@@ -22,7 +22,14 @@ export type FilterableAnime = {
   posterUrl: string | null;
 };
 
-export type AnimeCounts = Record<StatusFilter, number>;
+/** All seasons of one anime (same title), seasons ascending */
+export type AnimeGroup = {
+  /** Normalized title shared by the seasons */
+  key: string;
+  seasons: FilterableAnime[];
+};
+
+export type AnimeCounts =Record<StatusFilter, number>;
 
 export type GetAnimeBatchParams = {
   offset?: number;

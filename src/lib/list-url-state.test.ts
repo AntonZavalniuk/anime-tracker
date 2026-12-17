@@ -14,8 +14,8 @@ describe("parseListUrlState", () => {
   });
 
   it("reads status, search and sort", () => {
-    expect(parse("?status=COMPLETED&q=naruto&sort=updated")).toEqual({
-      status: "COMPLETED",
+    expect(parse("?status=ALL&q=naruto&sort=updated")).toEqual({
+      status: "ALL",
       query: "naruto",
       sort: "updated",
     });
@@ -43,8 +43,8 @@ describe("toListSearch", () => {
 
   it("writes non-default values and trims the query", () => {
     expect(
-      toListSearch({ status: "UPCOMING", query: "  frieren ", sort: "updated" }),
-    ).toBe("?status=UPCOMING&q=frieren&sort=updated");
+      toListSearch({ status: "ALL", query: "  frieren ", sort: "updated" }),
+    ).toBe("?status=ALL&q=frieren&sort=updated");
   });
 
   it("round-trips through parseListUrlState", () => {

@@ -38,6 +38,7 @@ import {
 } from "@/lib/list-url-state";
 import { fetchAnimeBatch, fetchAnimeCounts } from "@/lib/anime-api";
 import { moveToFront, placeBySort } from "@/lib/anime-mappers";
+import { animeGroupKey, pruneGroupIfNotOnTab } from "@/lib/anime-groups";
 import { toast } from "@/lib/toast";
 import { getErrorMessage } from "@/lib/errors";
 import { unwrapActionResult } from "@/lib/action-result";
@@ -196,75 +197,70 @@ export const AnimeProvider = ({
     (currentItems, action: OptimisticAction) => {
       switch (action.type) {
         case "ADD": {
-          if (status !== "ALL" && action.payload.status !== status) {
-            return currentItems;
-          }
           if (currentItems.some((item) => item.id === action.payload.id)) {
             return currentItems;
           }
+          // A season of a group that is already on this tab belongs there too
+          const key = animeGroupKey(action.payload.title);
+          const onTab =
+            status === "ALL" ||
+            action.payload.status === status ||
+            currentItems.some(
+              (item) =>
+                item.status === status && animeGroupKey(item.title) === key,
+            );
+          if (!onTab) return currentItems;
           return placeBySort(currentItems, action.payload, sort, hasMore);
         }
         case "UPDATE": {
-          if (status !== "ALL" && action.payload.status !== status) {
-            return currentItems.filter((item) => item.id !== action.payload.id);
-          }
-          return currentItems.map((item) =>
+          const previous = currentItems.find(
+            (item) => item.id === action.payload.id,
+          );
+          let next = currentItems.map((item) =>
             item.id === action.payload.id
               ? { ...item, ...action.payload }
               : item,
           );
+          next = pruneGroupIfNotOnTab(
+            next,
+            animeGroupKey(action.payload.title),
+            status,
+          );
+          if (previous) {
+            next = pruneGroupIfNotOnTab(
+              next,
+              animeGroupKey(previous.title),
+              status,
+            );
+          }
+          return next;
         }
-        case "DELETE":
-          return currentItems.filter((item) => item.id !== action.payload.id);
+        case "DELETE": {
+          const removed = currentItems.find(
+            (item) => item.id === action.payload.id,
+          );
+          const next = currentItems.filter(
+            (item) => item.id !== action.payload.id,
+          );
+          return removed
+            ? pruneGroupIfNotOnTab(next, animeGroupKey(removed.title), status)
+            : next;
+        }
         default:
           return currentItems;
       }
     },
   );
 
-  // Optimistic updates for counts
-  const [optimisticCounts, setOptimisticCounts] = useOptimistic(
-    counts,
-    (currentCounts, action: OptimisticAction) => {
-      switch (action.type) {
-        case "ADD": {
-          if (items.some((item) => item.id === action.payload.id)) {
-            return currentCounts;
-          }
-          const s = action.payload.status;
-          return {
-            ...currentCounts,
-            ALL: currentCounts.ALL + 1,
-            [s]: currentCounts[s] + 1,
-          };
-        }
-        case "DELETE": {
-          const item = items.find((i) => i.id === action.payload.id);
-          if (!item) {
-            return currentCounts;
-          }
-          return {
-            ...currentCounts,
-            ALL: Math.max(0, currentCounts.ALL - 1),
-            [item.status]: Math.max(0, currentCounts[item.status] - 1),
-          };
-        }
-        case "UPDATE": {
-          const prev = items.find((i) => i.id === action.payload.id);
-          if (!prev || prev.status === action.payload.status) {
-            return currentCounts;
-          }
-          return {
-            ...currentCounts,
-            [prev.status]: Math.max(0, currentCounts[prev.status] - 1),
-            [action.payload.status]: currentCounts[action.payload.status] + 1,
-          };
-        }
-        default:
-          return currentCounts;
-      }
-    },
-  );
+  // Counters count anime (groups of seasons), which is easiest to get right
+  // on the server, so they are refetched after every change.
+  const refreshCounts = useCallback(async () => {
+    try {
+      setCounts(await fetchAnimeCounts());
+    } catch {
+      // Counters catch up on the next refresh; the change itself succeeded
+    }
+  }, []);
 
   // Latest state for callbacks that must keep a stable identity
   const latest = useRef({
@@ -532,7 +528,6 @@ export const AnimeProvider = ({
 
       await runActionTransition(async () => {
         setOptimisticItems({ type: "ADD", payload: optimisticItem });
-        setOptimisticCounts({ type: "ADD", payload: optimisticItem });
 
         const created = await toast.promise(
           unwrapActionResult(addNewAnime({ ...input, id: newId })),
@@ -544,25 +539,22 @@ export const AnimeProvider = ({
         );
 
         const currentStatus = latest.current.status;
-        setItems((prev) => {
-          if (currentStatus !== "ALL" && created.status !== currentStatus) {
-            return prev.filter((i) => i.id !== newId);
-          }
-          return placeBySort(
-            prev.filter((i) => i.id !== newId),
-            created,
-            latest.current.sort,
-            latest.current.hasMore,
-          );
-        });
-        setCounts((prev) => ({
-          ...prev,
-          ALL: prev.ALL + 1,
-          [created.status]: prev[created.status] + 1,
-        }));
+        setItems((prev) =>
+          pruneGroupIfNotOnTab(
+            placeBySort(
+              prev.filter((i) => i.id !== newId),
+              created,
+              latest.current.sort,
+              latest.current.hasMore,
+            ),
+            animeGroupKey(created.title),
+            currentStatus,
+          ),
+        );
+        void refreshCounts();
       });
     },
-    [runActionTransition, setOptimisticItems, setOptimisticCounts],
+    [runActionTransition, setOptimisticItems, refreshCounts],
   );
 
   // Action: Update Anime (resolves after the server confirms, rejects on failure)
@@ -584,7 +576,6 @@ export const AnimeProvider = ({
 
       await runActionTransition(async () => {
         setOptimisticItems({ type: "UPDATE", payload: optimisticItem });
-        setOptimisticCounts({ type: "UPDATE", payload: optimisticItem });
 
         const updated = await toast.promise(
           unwrapActionResult(updateAnime(id, input)),
@@ -597,31 +588,34 @@ export const AnimeProvider = ({
 
         const currentStatus = latest.current.status;
         setItems((prev) => {
-          if (currentStatus !== "ALL" && updated.status !== currentStatus) {
-            return prev.filter((i) => i.id !== id);
-          }
-          return placeBySort(
+          let next = placeBySort(
             prev,
             updated,
             latest.current.sort,
             latest.current.hasMore,
           );
+          next = pruneGroupIfNotOnTab(
+            next,
+            animeGroupKey(updated.title),
+            currentStatus,
+          );
+          if (prevItem) {
+            next = pruneGroupIfNotOnTab(
+              next,
+              animeGroupKey(prevItem.title),
+              currentStatus,
+            );
+          }
+          return next;
         });
-
-        if (prevItem && prevItem.status !== updated.status) {
-          setCounts((prev) => ({
-            ...prev,
-            [prevItem.status]: Math.max(0, prev[prevItem.status] - 1),
-            [updated.status]: prev[updated.status] + 1,
-          }));
-        }
+        void refreshCounts();
       });
     },
     [
       runActionTransition,
       cancelPendingEpisodeSave,
       setOptimisticItems,
-      setOptimisticCounts,
+      refreshCounts,
     ],
   );
 
@@ -632,7 +626,6 @@ export const AnimeProvider = ({
 
       await runActionTransition(async () => {
         setOptimisticItems({ type: "DELETE", payload: { id } });
-        setOptimisticCounts({ type: "DELETE", payload: { id } });
 
         const deleted = await toast.promise(
           unwrapActionResult(deleteAnime(id)),
@@ -644,19 +637,21 @@ export const AnimeProvider = ({
           },
         );
 
-        setItems((prev) => prev.filter((i) => i.id !== id));
-        setCounts((prev) => ({
-          ...prev,
-          ALL: Math.max(0, prev.ALL - 1),
-          [deleted.status]: Math.max(0, prev[deleted.status] - 1),
-        }));
+        setItems((prev) =>
+          pruneGroupIfNotOnTab(
+            prev.filter((i) => i.id !== id),
+            animeGroupKey(deleted.title),
+            latest.current.status,
+          ),
+        );
+        void refreshCounts();
       });
     },
     [
       runActionTransition,
       cancelPendingEpisodeSave,
       setOptimisticItems,
-      setOptimisticCounts,
+      refreshCounts,
     ],
   );
 
@@ -718,10 +713,10 @@ export const AnimeProvider = ({
       status,
       searchQuery,
       sort,
-      statusCounts: optimisticCounts,
-      totalCount: optimisticCounts.ALL,
+      statusCounts: counts,
+      totalCount: counts.ALL,
     }),
-    [status, searchQuery, sort, optimisticCounts],
+    [status, searchQuery, sort, counts],
   );
 
   const actionsValue = useMemo<AnimeActionsContextValue>(

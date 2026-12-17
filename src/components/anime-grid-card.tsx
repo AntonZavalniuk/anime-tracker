@@ -2,13 +2,17 @@
 
 import { memo } from "react";
 import { Pencil, Trash2, Film } from "lucide-react";
-import type { FilterableAnime } from "@/types/anime";
+import type { AnimeGroup, FilterableAnime, StatusFilter } from "@/types/anime";
+import { AnimeSeasonPicker } from "@/components/anime-season-picker";
+import { useSelectedSeason } from "@/hooks/use-selected-season";
+import { sameSeasons } from "@/lib/anime-groups";
 import { AnimePoster } from "@/components/anime-poster";
 import { AnimeStatusBadge } from "@/components/anime-status-badge";
 import { AnimeEpisodeStepper } from "@/components/anime-episode-stepper";
 
 type AnimeGridCardProps = {
-  item: FilterableAnime;
+  group: AnimeGroup;
+  status: StatusFilter;
   showOriginalTitle: boolean;
   onEdit: (item: FilterableAnime) => void;
   onDelete: (item: FilterableAnime) => void;
@@ -16,18 +20,25 @@ type AnimeGridCardProps = {
 };
 
 const AnimeGridCardComponent = ({
-  item,
+  group,
+  status,
   showOriginalTitle,
   onEdit,
   onDelete,
   onEpisodeChange,
-}: AnimeGridCardProps) => (
+}: AnimeGridCardProps) => {
+  const { selected: item, posterUrl, select } = useSelectedSeason(
+    group,
+    status,
+  );
+
+  return (
   <div className="group animate-scroll-entry relative flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card/50 shadow-md transition-all duration-300 hover:border-border hover:shadow-xl">
     {/* Poster / Image Section */}
     <div className="relative aspect-3/4 w-full overflow-hidden bg-muted/40">
-      {item.posterUrl ? (
+      {posterUrl ? (
         <AnimePoster
-          src={item.posterUrl}
+          src={posterUrl}
           alt={item.title}
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
@@ -45,9 +56,11 @@ const AnimeGridCardComponent = ({
 
       {/* Top Badges */}
       <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-1.5 z-10">
-        <span className="rounded-lg border border-white/15 bg-black/70 px-2 py-0.5 text-[11px] font-bold text-white shadow-xs">
-          S{item.season || 1}
-        </span>
+        <AnimeSeasonPicker
+          seasons={group.seasons}
+          selectedId={item.id}
+          onSelect={select}
+        />
 
         <AnimeStatusBadge status={item.status} variant="card" />
       </div>
@@ -106,6 +119,16 @@ const AnimeGridCardComponent = ({
       />
     </div>
   </div>
-);
+  );
+};
 
-export const AnimeGridCard = memo(AnimeGridCardComponent);
+export const AnimeGridCard = memo(
+  AnimeGridCardComponent,
+  (prev, next) =>
+    sameSeasons(prev.group, next.group) &&
+    prev.status === next.status &&
+    prev.showOriginalTitle === next.showOriginalTitle &&
+    prev.onEdit === next.onEdit &&
+    prev.onDelete === next.onDelete &&
+    prev.onEpisodeChange === next.onEpisodeChange,
+);
