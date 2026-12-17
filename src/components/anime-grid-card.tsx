@@ -1,12 +1,13 @@
 "use client";
 
 import { memo } from "react";
-import { Pencil, Trash2, Film } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import type { AnimeGroup, FilterableAnime, StatusFilter } from "@/types/anime";
 import { AnimeSeasonPicker } from "@/components/anime-season-picker";
 import { useSelectedSeason } from "@/hooks/use-selected-season";
 import { sameSeasons } from "@/lib/anime-groups";
 import { AnimePoster } from "@/components/anime-poster";
+import { PosterPlaceholder } from "@/components/poster-placeholder";
 import { AnimeStatusBadge } from "@/components/anime-status-badge";
 import { AnimeEpisodeStepper } from "@/components/anime-episode-stepper";
 
@@ -43,12 +44,7 @@ const AnimeGridCardComponent = ({
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
       ) : (
-        <div className="flex h-full w-full flex-col items-center justify-center bg-linear-to-br from-indigo-500/10 via-purple-500/10 to-pink-500/10 p-4 text-center">
-          <Film className="h-8 w-8 text-muted-foreground/40" />
-          <span className="mt-2 line-clamp-2 text-xs font-medium text-muted-foreground/70">
-            {item.title}
-          </span>
-        </div>
+        <PosterPlaceholder title={item.title} className="h-full w-full" />
       )}
 
       {/* Gradient overlay for readability */}

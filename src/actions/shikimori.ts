@@ -1,6 +1,6 @@
 "use server";
 
-import { and } from "@prisma/orm-postgres/orm-client";
+import { and, or } from "@prisma/orm-postgres/orm-client";
 import { Temporal } from "temporal-polyfill";
 
 import { verifySession } from "@/lib/dal";
@@ -16,8 +16,10 @@ import {
   parseSeasonOrdinal,
   pickBestCandidate,
 } from "@/lib/shikimori-matching";
+import { MISSING_POSTER_PATH, isMissingPosterUrl } from "@/lib/poster";
 
-const SHIKIMORI_API_BASE = "https://shikimori.one/api";
+// shikimori.one redirects (301) to .io, so call .io directly
+const SHIKIMORI_API_BASE = "https://shikimori.io/api";
 const SHIKIMORI_IMAGE_ORIGIN = "https://shikimori.io";
 const USER_AGENT = process.env.SHIKIMORI_USER_AGENT || "AnimeTrackerApp";
 const SEARCH_LIMIT = 15;
@@ -104,8 +106,9 @@ const fetchShikimori = async <T>(
   return (await res.json()) as T;
 };
 
+/** Relative image path to a full URL; null when there is no real image. */
 const toAbsoluteImageUrl = (relativePath?: string | null): string | null => {
-  if (!relativePath) return null;
+  if (isMissingPosterUrl(relativePath)) return null;
   return `${SHIKIMORI_IMAGE_ORIGIN}${relativePath}`;
 };
 
@@ -193,7 +196,8 @@ export const syncPostersChunk = async (
       db.orm.public.Anime.where((m) =>
         and(
           m.userId.eq(userId),
-          m.posterUrl.isNull(),
+          // Also retry anime that saved Shikimori's "no image" placeholder
+          or(m.posterUrl.isNull(), m.posterUrl.ilike(`%${MISSING_POSTER_PATH}%`)),
           ...(afterId ? [m.id.gt(afterId)] : []),
         ),
       );

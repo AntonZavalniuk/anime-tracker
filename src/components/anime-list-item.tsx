@@ -7,6 +7,7 @@ import { AnimeSeasonPicker } from "@/components/anime-season-picker";
 import { useSelectedSeason } from "@/hooks/use-selected-season";
 import { sameSeasons } from "@/lib/anime-groups";
 import { AnimePoster } from "@/components/anime-poster";
+import { PosterPlaceholder } from "@/components/poster-placeholder";
 import { AnimeStatusBadge } from "@/components/anime-status-badge";
 import { AnimeEpisodeStepper } from "@/components/anime-episode-stepper";
 
@@ -48,7 +49,7 @@ const AnimeListItemComponent = ({
               className="h-full w-full object-cover"
             />
           ) : (
-            <div className="h-full w-full bg-linear-to-br from-indigo-500/10 via-purple-500/10 to-pink-500/10" />
+            <PosterPlaceholder title={item.title} className="h-full w-full" />
           )}
         </div>
       )}
