@@ -45,7 +45,7 @@ export const isLikelyMatch = (candidateTitle: string, queryTitle: string): boole
   const a = stripSeasonMarkers(candidateTitle);
   const b = stripSeasonMarkers(queryTitle);
   if (!a || !b) return false;
-  return a.includes(b) || b.includes(a) || a.slice(0, 4) === b.slice(0, 4);
+  return a.includes(b) || b.includes(a);
 };
 
 /**

@@ -39,6 +39,12 @@ describe("isLikelyMatch", () => {
     expect(isLikelyMatch("One Piece", "Naruto")).toBe(false);
   });
 
+  it("does not match titles that only share a prefix", () => {
+    expect(
+      isLikelyMatch("Хочу стать самой сильной в мире!", "Хочу стать бессмертным"),
+    ).toBe(false);
+  });
+
   it("does not match empty titles", () => {
     expect(isLikelyMatch("", "Naruto")).toBe(false);
   });

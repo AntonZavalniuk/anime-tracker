@@ -157,9 +157,9 @@ const findPosterMatch = async (
       isLikelyMatch(c.title, cleanTitle) ||
       isLikelyMatch(c.originalTitle, cleanTitle),
   );
-  const pool = filtered.length > 0 ? filtered : candidates;
 
-  return pickBestCandidate(pool, targetSeason);
+  // No similar title → better no poster than a poster of an unrelated anime
+  return pickBestCandidate(filtered, targetSeason);
 };
 
 export const searchShikimoriAnime = async (
