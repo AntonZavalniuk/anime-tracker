@@ -31,6 +31,7 @@ import { toast } from "@/lib/toast";
 import { unwrapActionResult } from "@/lib/action-result";
 import { getErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { toRealPosterUrl } from "@/lib/poster";
 import { ANIME_STATUS_OPTIONS } from "@/constants/anime";
 import {
   AnimeFormSchema,
@@ -61,7 +62,8 @@ const FieldError = ({ message }: { message?: string }) =>
 const toFormValues = (anime?: FilterableAnime | null): AnimeFormValues => ({
   title: anime?.title ?? "",
   originalTitle: anime?.originalTitle ?? "",
-  posterUrl: anime?.posterUrl ?? "",
+  // A saved Shikimori "no image" placeholder is shown as an empty field
+  posterUrl: toRealPosterUrl(anime?.posterUrl) ?? "",
   season: anime?.season || 1,
   episode: anime?.episode || 0,
   episodes: anime?.episodes ?? 12,
@@ -137,7 +139,9 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
           success: (m) =>
             m?.posterUrl
               ? `Matched "${m.title}" on Shikimori.`
-              : "Couldn't find this anime on Shikimori.",
+              : m
+                ? `"${m.title}" is on Shikimori, but has no poster yet.`
+                : "Couldn't find this anime on Shikimori.",
           error: (err) => getErrorMessage(err, "Shikimori search failed."),
         },
       );

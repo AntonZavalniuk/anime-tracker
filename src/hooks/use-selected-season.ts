@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { pickDefaultSeason } from "@/lib/anime-groups";
+import { toRealPosterUrl } from "@/lib/poster";
 import type { AnimeGroup, FilterableAnime, StatusFilter } from "@/types/anime";
 
 /**
@@ -12,7 +13,7 @@ export const useSelectedSeason = (group: AnimeGroup, status: StatusFilter) => {
   const selected: FilterableAnime =
     group.seasons.find((s) => s.id === selectedId) ??
     pickDefaultSeason(group.seasons, status);
-  const posterUrl =
-    selected.posterUrl ?? group.seasons.find((s) => s.posterUrl)?.posterUrl ?? null;
+  // A season without a real poster shows the placeholder, not another season's
+  const posterUrl = toRealPosterUrl(selected.posterUrl);
   return { selected, posterUrl, select: setSelectedId };
 };

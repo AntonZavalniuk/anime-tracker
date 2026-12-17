@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 // A sakura petal pointing up from the centre of a 100x100 box, with the
 // small notch at the tip that makes it recognisable.
-const PETAL_PATH =
+export const PETAL_PATH =
   "M50 52 C30 40 31 17 43 10 L50 17 L57 10 C69 17 70 40 50 52 Z";
 
 const PETAL_ROTATIONS = [0, 72, 144, 216, 288];
