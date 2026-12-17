@@ -81,6 +81,7 @@ export const AnimeView = () => {
       ) : viewMode === "GRID" ? (
         <AnimeGrid
           animeList={animeList}
+          status={status}
           showOriginalTitle={showOriginalTitle}
           onEdit={setEditingAnime}
           onDelete={setDeletingAnime}
@@ -88,6 +89,7 @@ export const AnimeView = () => {
       ) : (
         <AnimeList
           animeList={animeList}
+          status={status}
           showOriginalTitle={showOriginalTitle}
           showPosterInTableRow={showPosterInTableRow}
           onEdit={setEditingAnime}
