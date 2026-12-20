@@ -7,6 +7,9 @@ export const NAVIGATION_LINKS = {
 
 export const SESSION_COOKIE = "session";
 
+/** `/login?expired=1`: the session cookie is still signed but no longer valid */
+export const SESSION_EXPIRED_PARAM = "expired";
+
 /**
  * Request header the proxy uses to pass the page's query string to the
  * protected layout (layouts don't receive searchParams).

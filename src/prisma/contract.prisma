@@ -7,6 +7,8 @@ namespace public {
     email         String
     username      String
     passwordHash  String
+    // Bumped on password change: sessions with an older version are rejected
+    sessionVersion Int            @default(0)
     createdAt     Timestamp(3)    @default(now())
     updatedAt     Timestamp(3)
     anime         Anime[]
@@ -45,6 +47,15 @@ namespace public {
     user                 User              @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "TableSettings_userId_fkey")
 
     @@index([userId], map: "TableSettings_userId_idx")
+  }
+
+  // Failed login attempts, used to limit password guessing
+  model LoginAttempt {
+    id        String       @id(map: "LoginAttempt_pkey")
+    key       String
+    createdAt Timestamp(3) @default(now())
+
+    @@index([key, createdAt], map: "LoginAttempt_key_createdAt_idx")
   }
 
   native_enum AnimeStatus {

@@ -1,6 +1,10 @@
 import { Suspense } from "react";
 import { headers } from "next/headers";
-import { getCurrentUser, verifySession } from "@/lib/dal";
+import {
+  getCurrentUser,
+  readSessionUserId,
+  redirectToExpiredSession,
+} from "@/lib/dal";
 import { getAnimeBatch, getAnimeCounts } from "@/data/anime";
 import { getTableSettings } from "@/data/table-settings";
 import { ANIME_PAGE_SIZE } from "@/constants/anime";
@@ -17,7 +21,7 @@ const ProtectedLayoutContent = async ({
 }: {
   children: React.ReactNode;
 }) => {
-  const { userId } = await verifySession();
+  const userId = await readSessionUserId();
 
   // Filters from the URL (?status=&q=&sort=), forwarded by the proxy, so a
   // shared or reloaded link gets the right first page without a refetch.
@@ -25,9 +29,9 @@ const ProtectedLayoutContent = async ({
     new URLSearchParams((await headers()).get(LIST_SEARCH_HEADER) ?? ""),
   );
 
-  // getCurrentUser is started here too so the navbar does not wait for the
-  // list first (its result is shared through React `cache`).
-  const [, initialBatch, counts, tableSettings] = await Promise.all([
+  // getCurrentUser validates the session in parallel with the list, so the
+  // page does not wait for it first (its result is shared through React `cache`).
+  const [user, initialBatch, counts, tableSettings] = await Promise.all([
     getCurrentUser(),
     getAnimeBatch(userId, {
       offset: 0,
@@ -39,6 +43,8 @@ const ProtectedLayoutContent = async ({
     getAnimeCounts(userId),
     getTableSettings(userId),
   ]);
+
+  if (!user) redirectToExpiredSession();
 
   return (
     <AnimeProvider

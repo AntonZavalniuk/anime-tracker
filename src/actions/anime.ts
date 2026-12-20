@@ -8,6 +8,7 @@ import type { z } from "zod";
 import { verifySession } from "@/lib/dal";
 import { getAnimeCounts } from "@/data/anime";
 import { animeTag } from "@/lib/cache-tags";
+import { isUniqueViolation } from "@/lib/errors";
 import {
   ExpectedError,
   toActionResult,
@@ -51,21 +52,6 @@ const findDuplicateId = async (
     season,
   }).first();
   return existing?.id ?? null;
-};
-
-/** Postgres unique violation (SQLSTATE 23505), also when wrapped in a `cause`. */
-const isUniqueViolation = (error: unknown): boolean => {
-  let current: unknown = error;
-  for (let depth = 0; current && depth < 5; depth++) {
-    const { sqlState, code, cause } = current as {
-      sqlState?: string;
-      code?: string;
-      cause?: unknown;
-    };
-    if (sqlState === "23505" || code === "23505") return true;
-    current = cause;
-  }
-  return false;
 };
 
 /**
