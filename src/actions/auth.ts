@@ -10,15 +10,27 @@ import { db } from "@/prisma/db";
 import { and, or, not } from "@prisma/orm-postgres/orm-client";
 import { createSession, deleteSession } from "@/lib/session";
 import { verifySession } from "@/lib/dal";
-import { userTag } from "@/lib/cache-tags";
+import { animeTag, tableSettingsTag, userTag } from "@/lib/cache-tags";
+import { getUniqueViolation } from "@/lib/errors";
+import {
+  clearLoginAttempts,
+  getClientIp,
+  getLoginBlockMinutes,
+  recordFailedLogin,
+} from "@/lib/login-attempts";
+import { loginKey, loginKeys, tooManyAttemptsMessage } from "@/lib/rate-limit";
 import { NAVIGATION_LINKS } from "@/constants";
 import { DEFAULT_TABLE_SETTINGS } from "@/constants/anime";
 import {
+  DeleteAccountSchema,
   LoginSchema,
   RegisterSchema,
   UpdatePasswordSchema,
   UpdateUsernameSchema,
 } from "@/validation-schemas/auth";
+
+const EMAIL_TAKEN = "This email is already registered";
+const USERNAME_TAKEN = "This username is already taken";
 
 export type AuthFormState =
   | {
@@ -26,6 +38,11 @@ export type AuthFormState =
       message?: string;
     }
   | undefined;
+
+// A real hash to compare against when the email is unknown, so the response
+// time does not reveal which emails are registered.
+let dummyHash: Promise<string> | undefined;
+const getDummyHash = () => (dummyHash ??= bcrypt.hash("not-a-real-password", 12));
 
 export const login = async (
   state: AuthFormState,
@@ -42,18 +59,26 @@ export const login = async (
 
   const { email, password } = validated.data;
 
+  const keys = loginKeys(email, await getClientIp());
+  const blockedMinutes = await getLoginBlockMinutes(keys);
+  if (blockedMinutes !== null) {
+    return { message: tooManyAttemptsMessage(blockedMinutes) };
+  }
+
   const user = await db.orm.public.User.where({ email }).first();
 
-  if (!user) {
+  const passwordMatch = await bcrypt.compare(
+    password,
+    user?.passwordHash ?? (await getDummyHash()),
+  );
+
+  if (!user || !passwordMatch) {
+    await recordFailedLogin(keys);
     return { message: "Invalid email or password" };
   }
 
-  const passwordMatch = await bcrypt.compare(password, user.passwordHash);
-  if (!passwordMatch) {
-    return { message: "Invalid email or password" };
-  }
-
-  await createSession(user.id);
+  await clearLoginAttempts(loginKey("email", email));
+  await createSession(user.id, user.sessionVersion);
   redirect(NAVIGATION_LINKS.home);
 };
 
@@ -80,30 +105,46 @@ export const register = async (
 
   if (existing) {
     if (existing.email === email) {
-      return { errors: { email: ["This email is already registered"] } };
+      return { errors: { email: [EMAIL_TAKEN] } };
     }
-    return { errors: { username: ["This username is already taken"] } };
+    return { errors: { username: [USERNAME_TAKEN] } };
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
 
-  const user = await db.orm.public.User.create({
-    id: createId(),
-    email,
-    username,
-    passwordHash,
-    updatedAt: Temporal.Now.plainDateTimeISO(),
-  });
+  // Both rows or none: a failure must not leave a user without settings
+  let user: { id: string; sessionVersion: number };
+  try {
+    user = await db.transaction(async (tx) => {
+      const created = await tx.orm.public.User.create({
+        id: createId(),
+        email,
+        username,
+        passwordHash,
+        updatedAt: Temporal.Now.plainDateTimeISO(),
+      });
 
-  // Create default TableSettings for the new user
-  await db.orm.public.TableSettings.create({
-    id: createId(),
-    userId: user.id,
-    ...DEFAULT_TABLE_SETTINGS,
-    updatedAt: Temporal.Now.plainDateTimeISO(),
-  });
+      await tx.orm.public.TableSettings.create({
+        id: createId(),
+        userId: created.id,
+        ...DEFAULT_TABLE_SETTINGS,
+        updatedAt: Temporal.Now.plainDateTimeISO(),
+      });
 
-  await createSession(user.id);
+      return created;
+    });
+  } catch (error) {
+    // Someone registered the same email/username between the check and the insert
+    const violation = getUniqueViolation(error);
+    if (violation) {
+      return violation.constraint?.includes("username")
+        ? { errors: { username: [USERNAME_TAKEN] } }
+        : { errors: { email: [EMAIL_TAKEN] } };
+    }
+    throw error;
+  }
+
+  await createSession(user.id, user.sessionVersion);
   redirect(NAVIGATION_LINKS.home);
 };
 
@@ -134,13 +175,20 @@ export const updateUsername = async (
   ).first();
 
   if (existing) {
-    return { errors: { username: ["This username is already taken"] } };
+    return { errors: { username: [USERNAME_TAKEN] } };
   }
 
-  await db.orm.public.User.where({ id: userId }).update({
-    username,
-    updatedAt: Temporal.Now.plainDateTimeISO(),
-  });
+  try {
+    await db.orm.public.User.where({ id: userId }).update({
+      username,
+      updatedAt: Temporal.Now.plainDateTimeISO(),
+    });
+  } catch (error) {
+    if (getUniqueViolation(error)) {
+      return { errors: { username: [USERNAME_TAKEN] } };
+    }
+    throw error;
+  }
   updateTag(userTag(userId));
 
   return { message: "✅ Username updated successfully" };
@@ -173,10 +221,75 @@ export const updatePassword = async (
   }
 
   const passwordHash = await bcrypt.hash(newPassword, 12);
-  await db.orm.public.User.where({ id: userId }).update({
+  const updated = await db.orm.public.User.where({ id: userId }).update({
     passwordHash,
+    // Every other device is logged out; this one gets a fresh session below
+    sessionVersion: user.sessionVersion + 1,
     updatedAt: Temporal.Now.plainDateTimeISO(),
   });
+  if (!updated) return { message: "User not found" };
 
-  return { message: "✅ Password updated successfully" };
+  updateTag(userTag(userId));
+  await createSession(userId, updated.sessionVersion);
+
+  return { message: "✅ Password updated. Other devices were logged out." };
+};
+
+/** Logs out every other device (this one stays signed in). */
+export const logoutOtherDevices = async (): Promise<AuthFormState> => {
+  const { userId } = await verifySession();
+
+  const user = await db.orm.public.User.where({ id: userId }).first();
+  if (!user) return { message: "User not found" };
+
+  const updated = await db.orm.public.User.where({ id: userId }).update({
+    sessionVersion: user.sessionVersion + 1,
+    updatedAt: Temporal.Now.plainDateTimeISO(),
+  });
+  if (!updated) return { message: "User not found" };
+
+  updateTag(userTag(userId));
+  await createSession(userId, updated.sessionVersion);
+
+  return { message: "✅ Logged out of all other devices" };
+};
+
+/** Deletes the account with its anime list and settings. Needs the password. */
+export const deleteAccount = async (
+  state: AuthFormState,
+  formData: FormData,
+): Promise<AuthFormState> => {
+  const { userId } = await verifySession();
+
+  const validated = DeleteAccountSchema.safeParse({
+    password: formData.get("password"),
+  });
+
+  if (!validated.success) {
+    return { errors: validated.error.flatten().fieldErrors };
+  }
+
+  const user = await db.orm.public.User.where({ id: userId }).first();
+  if (!user) return { message: "User not found" };
+
+  const match = await bcrypt.compare(validated.data.password, user.passwordHash);
+  if (!match) {
+    return { errors: { password: ["Incorrect password"] } };
+  }
+
+  // Children first (the foreign keys restrict), all or nothing
+  await db.transaction(async (tx) => {
+    await tx.orm.public.Anime.where({ userId }).deleteAll();
+    await tx.orm.public.TableSettings.where({ userId }).deleteAll();
+    await tx.orm.public.User.where({ id: userId }).delete();
+  });
+
+  await clearLoginAttempts(loginKey("email", user.email));
+
+  updateTag(animeTag(userId));
+  updateTag(tableSettingsTag(userId));
+  updateTag(userTag(userId));
+
+  await deleteSession();
+  redirect(NAVIGATION_LINKS.register);
 };

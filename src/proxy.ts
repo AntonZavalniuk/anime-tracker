@@ -5,6 +5,7 @@ import {
   LIST_SEARCH_HEADER,
   NAVIGATION_LINKS,
   SESSION_COOKIE,
+  SESSION_EXPIRED_PARAM,
 } from "@/constants";
 
 const PUBLIC_ROUTES: string[] = [
@@ -24,7 +25,11 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL(NAVIGATION_LINKS.login, request.url));
   }
 
-  if (isPublicRoute && isAuthenticated) {
+  // The cookie is signed but the app rejected it (e.g. password changed on
+  // another device): show the form instead of bouncing back to the app
+  const isSessionExpired = request.nextUrl.searchParams.has(SESSION_EXPIRED_PARAM);
+
+  if (isPublicRoute && isAuthenticated && !isSessionExpired) {
     return NextResponse.redirect(new URL(NAVIGATION_LINKS.home, request.url));
   }
 

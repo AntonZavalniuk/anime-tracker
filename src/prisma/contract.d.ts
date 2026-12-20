@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'8086d864cdb369535ad09608d64eaaee2a8a447ee4a3ea470169fe65b8ddb882'>;
+  StorageHashBase<'8dfd14ed5145ad582c438db76954e36d37894c0bd3c55a3510c80986bd92d8ab'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
@@ -246,6 +246,11 @@ export type FieldOutputTypes = {
       readonly updatedAt: CodecTypes['pg/timestamp-temporal@1']['output'];
       readonly userId: CodecTypes['pg/text@1']['output'];
     };
+    readonly LoginAttempt: {
+      readonly createdAt: CodecTypes['pg/timestamp-temporal@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly key: CodecTypes['pg/text@1']['output'];
+    };
     readonly TableSettings: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly showOriginalTitle: CodecTypes['pg/bool@1']['output'];
@@ -259,6 +264,7 @@ export type FieldOutputTypes = {
       readonly email: CodecTypes['pg/text@1']['output'];
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly passwordHash: CodecTypes['pg/text@1']['output'];
+      readonly sessionVersion: CodecTypes['pg/int4@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamp-temporal@1']['output'];
       readonly username: CodecTypes['pg/text@1']['output'];
     };
@@ -279,6 +285,11 @@ export type FieldInputTypes = {
       readonly updatedAt: CodecTypes['pg/timestamp-temporal@1']['input'];
       readonly userId: CodecTypes['pg/text@1']['input'];
     };
+    readonly LoginAttempt: {
+      readonly createdAt: CodecTypes['pg/timestamp-temporal@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly key: CodecTypes['pg/text@1']['input'];
+    };
     readonly TableSettings: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly showOriginalTitle: CodecTypes['pg/bool@1']['input'];
@@ -292,6 +303,7 @@ export type FieldInputTypes = {
       readonly email: CodecTypes['pg/text@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly passwordHash: CodecTypes['pg/text@1']['input'];
+      readonly sessionVersion: CodecTypes['pg/int4@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-temporal@1']['input'];
       readonly username: CodecTypes['pg/text@1']['input'];
     };
@@ -312,6 +324,11 @@ export type StorageColumnTypes = {
       readonly updatedAt: CodecTypes['pg/timestamp-temporal@1']['output'];
       readonly userId: CodecTypes['pg/text@1']['output'];
     };
+    readonly LoginAttempt: {
+      readonly createdAt: CodecTypes['pg/timestamp-temporal@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly key: CodecTypes['pg/text@1']['output'];
+    };
     readonly TableSettings: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly showOriginalTitle: CodecTypes['pg/bool@1']['output'];
@@ -325,6 +342,7 @@ export type StorageColumnTypes = {
       readonly email: CodecTypes['pg/text@1']['output'];
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly passwordHash: CodecTypes['pg/text@1']['output'];
+      readonly sessionVersion: CodecTypes['pg/int4@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamp-temporal@1']['output'];
       readonly username: CodecTypes['pg/text@1']['output'];
     };
@@ -345,6 +363,11 @@ export type StorageColumnInputTypes = {
       readonly updatedAt: CodecTypes['pg/timestamp-temporal@1']['input'];
       readonly userId: CodecTypes['pg/text@1']['input'];
     };
+    readonly LoginAttempt: {
+      readonly createdAt: CodecTypes['pg/timestamp-temporal@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly key: CodecTypes['pg/text@1']['input'];
+    };
     readonly TableSettings: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly showOriginalTitle: CodecTypes['pg/bool@1']['input'];
@@ -358,6 +381,7 @@ export type StorageColumnInputTypes = {
       readonly email: CodecTypes['pg/text@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly passwordHash: CodecTypes['pg/text@1']['input'];
+      readonly sessionVersion: CodecTypes['pg/int4@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-temporal@1']['input'];
       readonly username: CodecTypes['pg/text@1']['input'];
     };
@@ -380,6 +404,12 @@ export namespace Models {
     user: public_User;
     readonly [RelationKeys]?: 'user';
   };
+  export type public_LoginAttempt = {
+    createdAt: CodecTypes['pg/timestamp-temporal@1']['output'];
+    id: CodecTypes['pg/text@1']['output'];
+    key: CodecTypes['pg/text@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
   export type public_TableSettings = {
     id: CodecTypes['pg/text@1']['output'];
     showOriginalTitle: CodecTypes['pg/bool@1']['output'];
@@ -395,6 +425,7 @@ export namespace Models {
     email: CodecTypes['pg/text@1']['output'];
     id: CodecTypes['pg/text@1']['output'];
     passwordHash: CodecTypes['pg/text@1']['output'];
+    sessionVersion: CodecTypes['pg/int4@1']['output'];
     updatedAt: CodecTypes['pg/timestamp-temporal@1']['output'];
     username: CodecTypes['pg/text@1']['output'];
     anime: public_Anime[];
@@ -406,6 +437,7 @@ export namespace Models {
 export declare const models: {
   public: {
     Anime: Models.public_Anime;
+    LoginAttempt: Models.public_LoginAttempt;
     TableSettings: Models.public_TableSettings;
     User: Models.public_User;
   };
@@ -537,6 +569,40 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly LoginAttempt: {
+              columns: {
+                readonly createdAt: {
+                  readonly dataType: 'pg/timestamp';
+                  readonly codecId: 'pg/timestamp-temporal@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id']; readonly name: 'LoginAttempt_pkey' };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'LoginAttempt_key_createdAt_idx';
+                  readonly columns: readonly ['key', 'createdAt'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly TableSettings: {
               columns: {
                 readonly id: {
@@ -646,6 +712,16 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly sessionVersion: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
                 readonly updatedAt: {
                   readonly dataType: 'pg/timestamp';
                   readonly codecId: 'pg/timestamp-temporal@1';
@@ -698,6 +774,10 @@ type ContractBase = Omit<
   readonly targetFamily: 'sql';
   readonly roots: {
     readonly Anime: { readonly namespace: 'public' & NamespaceId; readonly model: 'Anime' };
+    readonly LoginAttempt: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'LoginAttempt';
+    };
     readonly TableSettings: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'TableSettings';
@@ -796,6 +876,36 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly LoginAttempt: {
+            readonly fields: {
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-temporal@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly key: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'LoginAttempt';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly id: { readonly column: 'id' };
+                readonly key: { readonly column: 'key' };
+              };
+            };
+          };
           readonly TableSettings: {
             readonly fields: {
               readonly id: {
@@ -877,6 +987,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly sessionVersion: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly updatedAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -922,6 +1036,7 @@ type ContractBase = Omit<
                 readonly email: { readonly column: 'email' };
                 readonly id: { readonly column: 'id' };
                 readonly passwordHash: { readonly column: 'passwordHash' };
+                readonly sessionVersion: { readonly column: 'sessionVersion' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
                 readonly username: { readonly column: 'username' };
               };

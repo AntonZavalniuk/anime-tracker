@@ -8,6 +8,10 @@
       "model": "Anime",
       "namespace": "public"
     },
+    "LoginAttempt": {
+      "model": "LoginAttempt",
+      "namespace": "public"
+    },
     "TableSettings": {
       "model": "TableSettings",
       "namespace": "public"
@@ -168,6 +172,50 @@
               "table": "Anime"
             }
           },
+          "LoginAttempt": {
+            "fields": {
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-temporal@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "key": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "key": {
+                  "column": "key"
+                }
+              },
+              "namespaceId": "public",
+              "table": "LoginAttempt"
+            }
+          },
           "TableSettings": {
             "fields": {
               "id": {
@@ -295,6 +343,13 @@
                   "kind": "scalar"
                 }
               },
+              "sessionVersion": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "updatedAt": {
                 "nullable": false,
                 "type": {
@@ -358,6 +413,9 @@
                 },
                 "passwordHash": {
                   "column": "passwordHash"
+                },
+                "sessionVersion": {
+                  "column": "sessionVersion"
                 },
                 "updatedAt": {
                   "column": "updatedAt"
@@ -532,6 +590,50 @@
               },
               "uniques": []
             },
+            "LoginAttempt": {
+              "columns": {
+                "createdAt": {
+                  "codecId": "pg/timestamp-temporal@1",
+                  "dataType": "pg/timestamp",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "key",
+                    "createdAt"
+                  ],
+                  "name": "LoginAttempt_key_createdAt_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ],
+                "name": "LoginAttempt_pkey"
+              },
+              "uniques": []
+            },
             "TableSettings": {
               "columns": {
                 "id": {
@@ -659,6 +761,15 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "sessionVersion": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                },
                 "updatedAt": {
                   "codecId": "pg/timestamp-temporal@1",
                   "dataType": "pg/timestamp",
@@ -721,7 +832,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "8086d864cdb369535ad09608d64eaaee2a8a447ee4a3ea470169fe65b8ddb882"
+    "storageHash": "8dfd14ed5145ad582c438db76954e36d37894c0bd3c55a3510c80986bd92d8ab"
   },
   "capabilities": {
     "postgres": {

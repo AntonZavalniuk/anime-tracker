@@ -1,12 +1,25 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { startTransition, useActionState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
-import { User, Lock, Save, Loader2, CheckCircle2 } from "lucide-react";
-import { updateUsername, updatePassword } from "@/actions/auth";
+import {
+  User,
+  Lock,
+  Save,
+  Loader2,
+  CheckCircle2,
+  LogOut,
+  Trash2,
+} from "lucide-react";
+import {
+  updateUsername,
+  updatePassword,
+  logoutOtherDevices,
+  deleteAccount,
+} from "@/actions/auth";
 import type { AuthFormState } from "@/actions/auth";
 import { FormInput } from "@/components/form-input";
 import type { SessionUser } from "@/lib/dal";
@@ -42,6 +55,16 @@ export const UserSettings = ({ user }: UserSettingsProps) => {
     AuthFormState,
     FormData
   >(updatePassword, undefined);
+
+  const [devicesState, devicesAction, devicesPending] = useActionState<
+    AuthFormState
+  >(logoutOtherDevices, undefined);
+
+  const [deleteState, deleteAction, deletePending] = useActionState<
+    AuthFormState,
+    FormData
+  >(deleteAccount, undefined);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const usernameForm = useForm<UpdateUsernameFormValues>({
     resolver: zodResolver(UpdateUsernameSchema),
@@ -142,7 +165,7 @@ export const UserSettings = ({ user }: UserSettingsProps) => {
             <div>
               <h2 className="text-base font-semibold">Change Password</h2>
               <p className="text-xs text-muted-foreground">
-                Minimum 6 characters
+                Minimum 6 characters. Other devices will be logged out.
               </p>
             </div>
           </div>
@@ -214,6 +237,122 @@ export const UserSettings = ({ user }: UserSettingsProps) => {
               {passwordPending ? "Saving..." : "Update password"}
             </Button>
           </form>
+        </div>
+
+        {/* ── Sessions ── */}
+        <div className="rounded-2xl border border-border/50 bg-card/40 p-6 shadow-xl shadow-black/5 backdrop-blur-xl">
+          <div className="mb-5 flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/10 ring-1 ring-sky-500/20">
+              <LogOut className="h-4 w-4 text-sky-500" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold">Devices</h2>
+              <p className="text-xs text-muted-foreground">
+                Sign out everywhere except this device
+              </p>
+            </div>
+          </div>
+
+          <form
+            action={devicesAction}
+            className="space-y-4"
+          >
+            {devicesState?.message?.startsWith("✅") ? (
+              <SuccessMessage message={devicesState.message} />
+            ) : (
+              devicesState?.message && (
+                <p className="text-xs text-destructive">
+                  {devicesState.message}
+                </p>
+              )
+            )}
+
+            <Button
+              type="submit"
+              disabled={devicesPending}
+              variant="outline"
+              size="form"
+            >
+              {devicesPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <LogOut className="h-4 w-4" />
+              )}
+              {devicesPending ? "Signing out..." : "Log out other devices"}
+            </Button>
+          </form>
+        </div>
+
+        {/* ── Danger zone ── */}
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-6 shadow-xl shadow-black/5 backdrop-blur-xl">
+          <div className="mb-5 flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-destructive/10 ring-1 ring-destructive/20">
+              <Trash2 className="h-4 w-4 text-destructive" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold">Delete account</h2>
+              <p className="text-xs text-muted-foreground">
+                Removes your profile, anime list and settings. This cannot be
+                undone.
+              </p>
+            </div>
+          </div>
+
+          {confirmingDelete ? (
+            <form action={deleteAction} className="space-y-4">
+              <FormInput
+                id="deletePassword"
+                name="password"
+                type="password"
+                label="Enter your password to confirm"
+                icon={Lock}
+                autoComplete="current-password"
+                placeholder="••••••••"
+                error={
+                  deleteState?.errors?.password?.[0] ?? undefined
+                }
+              />
+
+              {deleteState?.message && (
+                <p className="text-xs text-destructive">{deleteState.message}</p>
+              )}
+
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  type="submit"
+                  disabled={deletePending}
+                  variant="destructive"
+                  size="form"
+                >
+                  {deletePending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" />
+                  )}
+                  {deletePending ? "Deleting..." : "Delete my account"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="form"
+                  disabled={deletePending}
+                  onClick={() => setConfirmingDelete(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <Button
+              type="button"
+              variant="destructive"
+              size="form"
+              onClick={() => setConfirmingDelete(true)}
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete account…
+            </Button>
+          )}
         </div>
       </div>
     </div>

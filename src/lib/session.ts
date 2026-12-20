@@ -6,6 +6,8 @@ import { SESSION_COOKIE, SESSION_DURATION_MS } from "@/constants";
 
 export type SessionPayload = {
   userId: string;
+  /** Matches `User.sessionVersion`; bumped to log out every other device */
+  sessionVersion: number;
   expiresAt: Date;
 };
 
@@ -19,7 +21,11 @@ const getSecretKey = () => {
 // ─── Encrypt / Decrypt ───────────────────────────────────────────────────────
 
 export const encrypt = async (payload: SessionPayload): Promise<string> => {
-  return new SignJWT({ userId: payload.userId, expiresAt: payload.expiresAt })
+  return new SignJWT({
+    userId: payload.userId,
+    sessionVersion: payload.sessionVersion,
+    expiresAt: payload.expiresAt,
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     // Same lifetime as the cookie, so the token never expires before it
@@ -35,7 +41,9 @@ export const decrypt = async (
     const { payload } = await jwtVerify(token, getSecretKey(), {
       algorithms: ["HS256"],
     });
-    return payload as unknown as SessionPayload;
+    const session = payload as unknown as SessionPayload;
+    // Tokens issued before versions existed count as version 0
+    return { ...session, sessionVersion: session.sessionVersion ?? 0 };
   } catch {
     return null;
   }
@@ -43,9 +51,12 @@ export const decrypt = async (
 
 // ─── Session Life cycle ────────────────────────────────────────────────────────
 
-export const createSession = async (userId: string): Promise<void> => {
+export const createSession = async (
+  userId: string,
+  sessionVersion: number,
+): Promise<void> => {
   const expiresAt = new Date(Date.now() + SESSION_DURATION_MS);
-  const token = await encrypt({ userId, expiresAt });
+  const token = await encrypt({ userId, sessionVersion, expiresAt });
   const cookieStore = await cookies();
 
   cookieStore.set(SESSION_COOKIE, token, {

@@ -1,12 +1,12 @@
 import "server-only";
 
-import { getSession } from "@/lib/session";
+import { getCurrentUser } from "@/lib/dal";
 import { ExpectedError } from "@/lib/action-result";
 
 /** Session user id for API routes (the proxy does not guard /api). */
 export const getApiUserId = async (): Promise<string | null> => {
-  const session = await getSession();
-  return session?.userId ?? null;
+  const user = await getCurrentUser();
+  return user?.id ?? null;
 };
 
 export const unauthorized = () =>
