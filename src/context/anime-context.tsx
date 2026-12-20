@@ -1,147 +1,36 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useState,
-  useTransition,
-  useOptimistic,
-  useEffect,
-  useRef,
-  useCallback,
-  useMemo,
-  type ReactNode,
-} from "react";
-import { createId } from "@paralleldrive/cuid2";
-import { useSearchParams } from "next/navigation";
+import { useMemo, type ReactNode } from "react";
 import type {
-  AnimeSort,
-  StatusFilter,
-  FilterableAnime,
-  AnimeCounts,
   AnimeBatchResult,
-  UpdateAnimeInput,
-  ViewMode,
+  AnimeCounts,
+  TableSettings,
 } from "@/types/anime";
 import {
-  addNewAnime,
-  updateAnime,
-  deleteAnime,
-} from "@/actions/anime";
-import { updateTableSettings } from "@/actions/table-settings";
-import { ANIME_PAGE_SIZE } from "@/constants/anime";
-import {
-  listStateKey,
-  parseListUrlState,
-  toListSearch,
-  type ListUrlState,
-} from "@/lib/list-url-state";
-import { fetchAnimeBatch, fetchAnimeCounts } from "@/lib/anime-api";
-import { moveToFront, placeBySort } from "@/lib/anime-mappers";
-import { animeGroupKey, pruneGroupIfNotOnTab } from "@/lib/anime-groups";
-import { toast } from "@/lib/toast";
-import { getErrorMessage } from "@/lib/errors";
-import { unwrapActionResult } from "@/lib/action-result";
-import {
-  useEpisodeSaveStatusFromStore,
-  type EpisodeSaveStatusStore,
-} from "@/context/episode-save-status";
-import { useDebouncedEpisodeSync } from "@/hooks/use-debounced-episode-sync";
+  AnimeActionsContext,
+  AnimeFilterContext,
+  AnimeListContext,
+  EpisodeSaveStatusContext,
+  TableSettingsContext,
+  type AnimeActionsContextValue,
+  type AnimeFilterContextValue,
+  type AnimeListContextValue,
+} from "@/context/anime-contexts";
+import { useAnimeListLoader } from "@/hooks/use-anime-list-loader";
+import { useAnimeMutations } from "@/hooks/use-anime-mutations";
+import { useListUrlState } from "@/hooks/use-list-url-state";
+import { useTableSettingsState } from "@/hooks/use-table-settings-state";
+import type { ListUrlState } from "@/lib/list-url-state";
 
-
-type OptimisticAction =
-  | { type: "ADD"; payload: FilterableAnime }
-  | { type: "UPDATE"; payload: FilterableAnime }
-  | { type: "DELETE"; payload: { id: string } };
-
-type TableSettingsInput = Parameters<typeof updateTableSettings>[0];
-
-/*
- * State is split into three contexts so that a change in one part (e.g. the
- * list after an episode click) does not re-render consumers of another part
- * (e.g. the toolbar or the table settings dialog).
- */
-
-type AnimeListContextValue = {
-  animeList: FilterableAnime[];
-  hasMore: boolean;
-  isLoading: boolean;
-  isLoadingMore: boolean;
-};
-
-/** Changes only on filter switch or add/delete/status change, not per episode click. */
-type AnimeFilterContextValue = {
-  status: StatusFilter;
-  searchQuery: string;
-  sort: AnimeSort;
-  statusCounts: AnimeCounts;
-  totalCount: number;
-};
-
-/** All functions have a stable identity for the lifetime of the provider. */
-type AnimeActionsContextValue = {
-  loadMore: () => Promise<void>;
-  refreshList: () => Promise<void>;
-  setStatus: (status: StatusFilter) => void;
-  /** Already-debounced search query */
-  setSearchQuery: (query: string) => void;
-  setSort: (sort: AnimeSort) => void;
-  addAnime: (input: UpdateAnimeInput) => Promise<void>;
-  updateAnime: (id: string, input: UpdateAnimeInput) => Promise<void>;
-  deleteAnime: (id: string) => Promise<void>;
-  updateEpisode: (id: string, episode: number) => void;
-};
-
-type TableSettingsContextValue = {
-  viewMode: ViewMode;
-  setViewMode: (mode: ViewMode) => void;
-  showOriginalTitle: boolean;
-  setShowOriginalTitle: (show: boolean) => void;
-  showPosterInTableRow: boolean;
-  setShowPosterInTableRow: (show: boolean) => void;
-};
-
-const AnimeListContext = createContext<AnimeListContextValue | null>(null);
-const AnimeFilterContext = createContext<AnimeFilterContextValue | null>(null);
-const AnimeActionsContext = createContext<AnimeActionsContextValue | null>(
-  null,
-);
-const TableSettingsContext = createContext<TableSettingsContextValue | null>(
-  null,
-);
-const EpisodeSaveStatusContext = createContext<EpisodeSaveStatusStore | null>(
-  null,
-);
-
-const useRequiredContext = <T,>(
-  context: React.Context<T | null>,
-  hookName: string,
-): T => {
-  const value = useContext(context);
-  if (!value) {
-    throw new Error(`${hookName} must be used within an AnimeProvider`);
-  }
-  return value;
-};
-
-export const useAnimeList = () =>
-  useRequiredContext(AnimeListContext, "useAnimeList");
-
-export const useAnimeFilter = () =>
-  useRequiredContext(AnimeFilterContext, "useAnimeFilter");
-
-export const useAnimeActions = () =>
-  useRequiredContext(AnimeActionsContext, "useAnimeActions");
-
-export const useTableSettings = () =>
-  useRequiredContext(TableSettingsContext, "useTableSettings");
-
-/** Save status of the latest episode change for one anime. */
-export const useEpisodeSaveStatus = (id: string) =>
-  useEpisodeSaveStatusFromStore(
-    useRequiredContext(EpisodeSaveStatusContext, "useEpisodeSaveStatus"),
-    id,
-  );
+// The consumer hooks live next to the contexts; they are re-exported so
+// components keep importing everything from "@/context/anime-context".
+export {
+  useAnimeActions,
+  useAnimeFilter,
+  useAnimeList,
+  useEpisodeSaveStatus,
+  useTableSettings,
+} from "@/context/anime-contexts";
 
 interface AnimeProviderProps {
   children: ReactNode;
@@ -149,13 +38,14 @@ interface AnimeProviderProps {
   initialCounts: AnimeCounts;
   /** Filters the server used for `initialBatch` */
   initialListState: ListUrlState;
-  initialTableSettings: {
-    viewMode: ViewMode;
-    showOriginalTitle: boolean;
-    showPosterInTableRow: boolean;
-  };
+  initialTableSettings: TableSettings;
 }
 
+/**
+ * Wires the pieces together: filters from the URL, the loaded list, the
+ * mutations and the table settings, and publishes them through separate
+ * contexts so a change in one does not re-render consumers of another.
+ */
 export const AnimeProvider = ({
   children,
   initialBatch,
@@ -163,523 +53,47 @@ export const AnimeProvider = ({
   initialListState,
   initialTableSettings,
 }: AnimeProviderProps) => {
-  const [items, setItems] = useState<FilterableAnime[]>(initialBatch.items);
-  const [hasMore, setHasMore] = useState<boolean>(initialBatch.hasMore);
-  const [nextOffset, setNextOffset] = useState<number | null>(
-    initialBatch.nextOffset,
-  );
+  const { status, searchQuery, sort, setStatus, setSort, setSearchQuery } =
+    useListUrlState();
 
-  // Status, search and sort live in the URL (?status=&q=&sort=), so they
-  // survive reloads, work with back/forward and can be shared as a link.
-  const searchParams = useSearchParams();
-  const { status, query: searchQuery, sort } = useMemo(
-    () => parseListUrlState(searchParams),
-    [searchParams],
-  );
-
-  const [counts, setCounts] = useState<AnimeCounts>(initialCounts);
-  const [viewMode, setViewModeState] = useState<ViewMode>(
-    initialTableSettings.viewMode,
-  );
-  const [showOriginalTitle, setShowOriginalTitleState] = useState<boolean>(
-    initialTableSettings.showOriginalTitle,
-  );
-  const [showPosterInTableRow, setShowPosterInTableRowState] =
-    useState<boolean>(initialTableSettings.showPosterInTableRow);
-
-  const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [, startActionTransition] = useTransition();
-
-  // Optimistic updates for anime list
-  const [optimisticItems, setOptimisticItems] = useOptimistic(
+  const {
     items,
-    (currentItems, action: OptimisticAction) => {
-      switch (action.type) {
-        case "ADD": {
-          if (currentItems.some((item) => item.id === action.payload.id)) {
-            return currentItems;
-          }
-          // A season of a group that is already on this tab belongs there too
-          const key = animeGroupKey(action.payload.title);
-          const onTab =
-            status === "ALL" ||
-            action.payload.status === status ||
-            currentItems.some(
-              (item) =>
-                item.status === status && animeGroupKey(item.title) === key,
-            );
-          if (!onTab) return currentItems;
-          return placeBySort(currentItems, action.payload, sort, hasMore);
-        }
-        case "UPDATE": {
-          const previous = currentItems.find(
-            (item) => item.id === action.payload.id,
-          );
-          let next = currentItems.map((item) =>
-            item.id === action.payload.id
-              ? { ...item, ...action.payload }
-              : item,
-          );
-          next = pruneGroupIfNotOnTab(
-            next,
-            animeGroupKey(action.payload.title),
-            status,
-          );
-          if (previous) {
-            next = pruneGroupIfNotOnTab(
-              next,
-              animeGroupKey(previous.title),
-              status,
-            );
-          }
-          return next;
-        }
-        case "DELETE": {
-          const removed = currentItems.find(
-            (item) => item.id === action.payload.id,
-          );
-          const next = currentItems.filter(
-            (item) => item.id !== action.payload.id,
-          );
-          return removed
-            ? pruneGroupIfNotOnTab(next, animeGroupKey(removed.title), status)
-            : next;
-        }
-        default:
-          return currentItems;
-      }
-    },
-  );
-
-  // Latest state for callbacks that must keep a stable identity
-  const latest = useRef({
-    items,
+    setItems,
+    hasMore,
+    counts,
+    setCounts,
+    isLoading,
+    isLoadingMore,
+    latest,
+    loadMore,
+    refreshList,
+  } = useAnimeListLoader({
+    initialBatch,
+    initialCounts,
+    initialListState,
     status,
     searchQuery,
     sort,
-    hasMore,
-    nextOffset,
   });
-  useEffect(() => {
-    latest.current = { items, status, searchQuery, sort, hasMore, nextOffset };
-  }, [items, status, searchQuery, sort, hasMore, nextOffset]);
 
-  // The server rendered the first page for the URL's filters; skip fetching
-  // it again on mount unless the URL changed in between.
-  const isFirstMount = useRef(true);
-  const [initialListKey] = useState(() => listStateKey(initialListState));
-
-  /** Writes list filters to the URL; useSearchParams then re-renders us. */
-  const updateListUrl = useCallback(
-    (patch: Partial<ListUrlState>, mode: "push" | "replace") => {
-      const current = parseListUrlState(
-        new URLSearchParams(window.location.search),
-      );
-      const next = { ...current, ...patch };
-      if (listStateKey(next) === listStateKey(current)) return;
-      const url = `${window.location.pathname}${toListSearch(next)}`;
-      if (mode === "push") window.history.pushState(null, "", url);
-      else window.history.replaceState(null, "", url);
-    },
-    [],
-  );
-
-  // Status and sort are deliberate choices (back button returns to them);
-  // typing in search replaces the entry instead of adding one per pause.
-  const setStatus = useCallback(
-    (next: StatusFilter) => updateListUrl({ status: next }, "push"),
-    [updateListUrl],
-  );
-  const setSort = useCallback(
-    (next: AnimeSort) => updateListUrl({ sort: next }, "push"),
-    [updateListUrl],
-  );
-  const setSearchQuery = useCallback(
-    (next: string) => updateListUrl({ query: next }, "replace"),
-    [updateListUrl],
-  );
-
-  // Incremented whenever the list is replaced (filter change / refresh).
-  // Responses that belong to an older list are ignored, and the previous
-  // list request is aborted.
-  const listRequestIdRef = useRef(0);
-  const listAbortRef = useRef<AbortController | null>(null);
-  const isLoadingMoreRef = useRef(false);
-
-  const startListRequest = useCallback(() => {
-    listAbortRef.current?.abort();
-    const controller = new AbortController();
-    listAbortRef.current = controller;
-    return { requestId: ++listRequestIdRef.current, signal: controller.signal };
-  }, []);
-
-  // Runs an action inside a transition (so optimistic state is shown) and
-  // resolves only once the server has answered, so callers can await it.
-  const runActionTransition = useCallback(
-    <T,>(action: () => Promise<T>) =>
-      new Promise<T>((resolve, reject) => {
-        startActionTransition(async () => {
-          try {
-            resolve(await action());
-          } catch (error) {
-            reject(error);
-          }
-        });
-      }),
-    [],
-  );
-
-  // Abort an in-flight list request on unmount
-  useEffect(() => () => listAbortRef.current?.abort(), []);
-
-  const getItems = useCallback(() => latest.current.items, []);
-
-  // With "Recently updated" sorting, a just-saved anime belongs at the top.
-  // Done after the save (not on click) so the row doesn't jump away from
-  // the cursor while the user is still clicking +/-.
-  const moveToTopIfSortedByUpdate = useCallback((id: string) => {
-    if (latest.current.sort !== "updated") return;
-    setItems((prev) => moveToFront(prev, id));
-  }, []);
   const {
+    optimisticItems,
+    episodeSaveStatus,
+    addAnime,
+    updateAnime,
+    deleteAnime,
     updateEpisode,
-    cancelPendingSave: cancelPendingEpisodeSave,
-    saveStatus: episodeSaveStatus,
-  } = useDebouncedEpisodeSync({
-    getItems,
+  } = useAnimeMutations({
+    items,
     setItems,
-    startTransition: startActionTransition,
-    onSaved: moveToTopIfSortedByUpdate,
+    setCounts,
+    hasMore,
+    status,
+    sort,
+    latest,
   });
 
-  // Refetch batch when status or search query changes
-  useEffect(() => {
-    if (isFirstMount.current) {
-      isFirstMount.current = false;
-      const matchesServer =
-        listStateKey({ status, query: searchQuery, sort }) === initialListKey;
-      if (matchesServer) return;
-    }
-
-    const { requestId, signal } = startListRequest();
-    setIsLoading(true);
-
-    fetchAnimeBatch(
-      { offset: 0, limit: ANIME_PAGE_SIZE, status, query: searchQuery, sort },
-      signal,
-    )
-      .then((res) => {
-        if (requestId !== listRequestIdRef.current) return;
-        setItems(res.items);
-        setHasMore(res.hasMore);
-        setNextOffset(res.nextOffset);
-      })
-      .catch((err) => {
-        if (requestId !== listRequestIdRef.current) return;
-        toast.error(getErrorMessage(err, "Failed to load your anime list."));
-      })
-      .finally(() => {
-        if (requestId === listRequestIdRef.current) {
-          setIsLoading(false);
-        }
-      });
-  }, [status, searchQuery, sort, initialListKey, startListRequest]);
-
-  // Infinite scroll loader
-  const loadMore = useCallback(async () => {
-    const { hasMore, nextOffset, items, status, searchQuery, sort } =
-      latest.current;
-    if (!hasMore || isLoadingMoreRef.current) return;
-
-    // Remember which list this page belongs to; if the filter changes while
-    // it loads, the page must not be appended to the new list.
-    const requestId = listRequestIdRef.current;
-    const signal = listAbortRef.current?.signal;
-    isLoadingMoreRef.current = true;
-    setIsLoadingMore(true);
-    try {
-      const res = await fetchAnimeBatch(
-        {
-          offset: nextOffset ?? items.length,
-          limit: ANIME_PAGE_SIZE,
-          status,
-          query: searchQuery,
-          sort,
-        },
-        signal,
-      );
-
-      if (requestId !== listRequestIdRef.current) return;
-
-      setItems((prev) => {
-        const existingIds = new Set(prev.map((i) => i.id));
-        const newItems = res.items.filter((i) => !existingIds.has(i.id));
-        return [...prev, ...newItems];
-      });
-      setHasMore(res.hasMore);
-      setNextOffset(res.nextOffset);
-    } catch (err) {
-      if (requestId === listRequestIdRef.current) {
-        toast.error(getErrorMessage(err, "Failed to load more anime."));
-      }
-    } finally {
-      isLoadingMoreRef.current = false;
-      setIsLoadingMore(false);
-    }
-  }, []);
-
-  // Refresh entire list
-  const refreshList = useCallback(async () => {
-    const { status, searchQuery, sort } = latest.current;
-    const { requestId, signal } = startListRequest();
-    setIsLoading(true);
-    try {
-      const [batch, newCounts] = await Promise.all([
-        fetchAnimeBatch(
-          {
-            offset: 0,
-            limit: ANIME_PAGE_SIZE,
-            status,
-            query: searchQuery,
-            sort,
-          },
-          signal,
-        ),
-        fetchAnimeCounts(signal),
-      ]);
-      setCounts(newCounts);
-      if (requestId !== listRequestIdRef.current) return;
-      setItems(batch.items);
-      setHasMore(batch.hasMore);
-      setNextOffset(batch.nextOffset);
-    } catch (err) {
-      // Superseded by a newer list request (e.g. filter change): not an error
-      if (requestId !== listRequestIdRef.current) return;
-      throw err;
-    } finally {
-      if (requestId === listRequestIdRef.current) {
-        setIsLoading(false);
-      }
-    }
-  }, [startListRequest]);
-
-  // Persists a table setting; the UI already shows the new value
-  const saveTableSettings = useCallback((input: TableSettingsInput) => {
-    startActionTransition(async () => {
-      try {
-        await unwrapActionResult(updateTableSettings(input));
-      } catch (err) {
-        toast.error(getErrorMessage(err, "Failed to save table settings."));
-      }
-    });
-  }, []);
-
-  const setViewMode = useCallback(
-    (mode: ViewMode) => {
-      setViewModeState(mode);
-      saveTableSettings({ viewMode: mode });
-    },
-    [saveTableSettings],
-  );
-
-  const setShowOriginalTitle = useCallback(
-    (show: boolean) => {
-      setShowOriginalTitleState(show);
-      saveTableSettings({ showOriginalTitle: show });
-    },
-    [saveTableSettings],
-  );
-
-  const setShowPosterInTableRow = useCallback(
-    (show: boolean) => {
-      setShowPosterInTableRowState(show);
-      saveTableSettings({ showPosterInTableRow: show });
-    },
-    [saveTableSettings],
-  );
-
-  // Action: Add Anime.
-  // Resolves after the server confirms and rejects on failure, so the dialog
-  // can stay open (with the user's input) when something goes wrong.
-  const handleAddAnime = useCallback(
-    async (input: UpdateAnimeInput) => {
-      const newId = input.id || createId();
-      const optimisticItem: FilterableAnime = {
-        id: newId,
-        title: input.title,
-        originalTitle: input.originalTitle,
-        season: input.season,
-        episode: input.episode,
-        episodes: input.episodes,
-        status: input.status,
-        posterUrl: input.posterUrl ?? null,
-        note: input.note,
-      };
-
-      await runActionTransition(async () => {
-        setOptimisticItems({ type: "ADD", payload: optimisticItem });
-
-        const { anime: created, counts: newCounts } = await toast.promise(
-          unwrapActionResult(addNewAnime({ ...input, id: newId })),
-          {
-            loading: "Adding anime...",
-            success: (res) => `"${res.anime.title}" has been added to your list.`,
-            error: (err) => getErrorMessage(err),
-          },
-        );
-
-        const currentStatus = latest.current.status;
-        setItems((prev) =>
-          pruneGroupIfNotOnTab(
-            placeBySort(
-              prev.filter((i) => i.id !== newId),
-              created,
-              latest.current.sort,
-              latest.current.hasMore,
-            ),
-            animeGroupKey(created.title),
-            currentStatus,
-          ),
-        );
-        setCounts(newCounts);
-      });
-    },
-    [runActionTransition, setOptimisticItems],
-  );
-
-  // Action: Update Anime (resolves after the server confirms, rejects on failure)
-  const handleUpdateAnime = useCallback(
-    async (id: string, input: UpdateAnimeInput) => {
-      cancelPendingEpisodeSave(id);
-      const optimisticItem: FilterableAnime = {
-        id,
-        title: input.title,
-        originalTitle: input.originalTitle,
-        season: input.season,
-        episode: input.episode,
-        episodes: input.episodes,
-        status: input.status,
-        posterUrl: input.posterUrl ?? null,
-        note: input.note,
-      };
-
-      const prevItem = latest.current.items.find((i) => i.id === id);
-
-      await runActionTransition(async () => {
-        setOptimisticItems({ type: "UPDATE", payload: optimisticItem });
-
-        const { anime: updated, counts: newCounts } = await toast.promise(
-          unwrapActionResult(updateAnime(id, input)),
-          {
-            loading: "Updating anime...",
-            success: (res) => `"${res.anime.title}" has been updated in your list.`,
-            error: (err) => getErrorMessage(err),
-          },
-        );
-
-        const currentStatus = latest.current.status;
-        setItems((prev) => {
-          let next = placeBySort(
-            prev,
-            updated,
-            latest.current.sort,
-            latest.current.hasMore,
-          );
-          next = pruneGroupIfNotOnTab(
-            next,
-            animeGroupKey(updated.title),
-            currentStatus,
-          );
-          if (prevItem) {
-            next = pruneGroupIfNotOnTab(
-              next,
-              animeGroupKey(prevItem.title),
-              currentStatus,
-            );
-          }
-          return next;
-        });
-        setCounts(newCounts);
-      });
-    },
-    [runActionTransition, cancelPendingEpisodeSave, setOptimisticItems],
-  );
-
-  // Action: Delete Anime (resolves after the server confirms, rejects on failure)
-  const handleDeleteAnime = useCallback(
-    async (id: string) => {
-      cancelPendingEpisodeSave(id);
-
-      await runActionTransition(async () => {
-        setOptimisticItems({ type: "DELETE", payload: { id } });
-
-        const deleted = await toast.promise(
-          unwrapActionResult(deleteAnime(id)),
-          {
-            loading: "Deleting anime...",
-            success: (res) =>
-              `"${res.title}" has been deleted from your list.`,
-            error: (err) => getErrorMessage(err),
-          },
-        );
-
-        setItems((prev) =>
-          pruneGroupIfNotOnTab(
-            prev.filter((i) => i.id !== id),
-            animeGroupKey(deleted.title),
-            latest.current.status,
-          ),
-        );
-        setCounts(deleted.counts);
-      });
-    },
-    [runActionTransition, cancelPendingEpisodeSave, setOptimisticItems],
-  );
-
-  // Episode change + a one-click "mark as completed" when the last episode
-  // of a title that isn't completed yet is reached.
-  const handleUpdateEpisode = useCallback(
-    (id: string, newEpisode: number) => {
-      const item = latest.current.items.find((i) => i.id === id);
-      updateEpisode(id, newEpisode);
-      if (!item) return;
-
-      const toastId = `complete-${id}`;
-      const reachedEnd =
-        item.episodes > 0 &&
-        newEpisode >= item.episodes &&
-        item.episode < item.episodes;
-
-      if (reachedEnd && item.status !== "COMPLETED") {
-        toast(`Finished “${item.title}”?`, {
-          id: toastId,
-          description: "You've reached the last episode.",
-          duration: 8000,
-          action: {
-            label: "Mark completed",
-            onClick: () => {
-              handleUpdateAnime(id, {
-                title: item.title,
-                originalTitle: item.originalTitle,
-                posterUrl: item.posterUrl,
-                note: item.note,
-                season: item.season,
-                episode: newEpisode,
-                episodes: item.episodes,
-                status: "COMPLETED",
-              }).catch(() => {
-                // The error toast is shown by handleUpdateAnime
-              });
-            },
-          },
-        });
-      } else if (newEpisode < item.episodes) {
-        toast.dismiss(toastId);
-      }
-    },
-    [updateEpisode, handleUpdateAnime],
-  );
+  const tableSettingsValue = useTableSettingsState(initialTableSettings);
 
   const listValue = useMemo<AnimeListContextValue>(
     () => ({
@@ -709,10 +123,10 @@ export const AnimeProvider = ({
       setStatus,
       setSearchQuery,
       setSort,
-      addAnime: handleAddAnime,
-      updateAnime: handleUpdateAnime,
-      deleteAnime: handleDeleteAnime,
-      updateEpisode: handleUpdateEpisode,
+      addAnime,
+      updateAnime,
+      deleteAnime,
+      updateEpisode,
     }),
     [
       loadMore,
@@ -720,29 +134,10 @@ export const AnimeProvider = ({
       setStatus,
       setSearchQuery,
       setSort,
-      handleAddAnime,
-      handleUpdateAnime,
-      handleDeleteAnime,
-      handleUpdateEpisode,
-    ],
-  );
-
-  const tableSettingsValue = useMemo<TableSettingsContextValue>(
-    () => ({
-      viewMode,
-      setViewMode,
-      showOriginalTitle,
-      setShowOriginalTitle,
-      showPosterInTableRow,
-      setShowPosterInTableRow,
-    }),
-    [
-      viewMode,
-      setViewMode,
-      showOriginalTitle,
-      setShowOriginalTitle,
-      showPosterInTableRow,
-      setShowPosterInTableRow,
+      addAnime,
+      updateAnime,
+      deleteAnime,
+      updateEpisode,
     ],
   );
 

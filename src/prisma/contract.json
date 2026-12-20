@@ -575,13 +575,6 @@
               "indexes": [
                 {
                   "columns": [
-                    "title"
-                  ],
-                  "name": "Anime_title_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
                     "userId"
                   ],
                   "name": "Anime_userId_idx",
@@ -847,7 +840,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "3cbea8c96d5991ca08ca5e67f8c28592d9fde7eaea1ebe1eb761bc1a753be5aa"
+    "storageHash": "d9e5fdc767bf503767bdacf1a24d33e9f4d15dbed6c2e701802973dfc92c8383"
   },
   "capabilities": {
     "postgres": {
