@@ -5,6 +5,7 @@ import { ANIME_STATUSES, VIEW_MODES } from "@/constants/anime";
 
 const MAX_TITLE_LENGTH = 300;
 const MAX_URL_LENGTH = 2048;
+export const MAX_NOTE_LENGTH = 500;
 const MAX_EPISODES = 10_000;
 const MAX_SEASON = 1_000;
 export const MAX_IMPORT_ITEMS = 5_000;
@@ -29,6 +30,13 @@ const isHttpUrl = (value: string) => {
   }
 };
 
+const NoteSchema = z
+  .string()
+  .trim()
+  .max(MAX_NOTE_LENGTH, { message: `Note is too long (max ${MAX_NOTE_LENGTH} characters)` })
+  .nullish()
+  .transform((value) => value || null);
+
 const POSTER_URL_MESSAGE = "Poster URL must be a valid http(s) link";
 
 /** Only http(s) URLs are accepted so a poster can never be e.g. `javascript:`. */
@@ -51,6 +59,7 @@ export const AnimeInputSchema = z.object({
     .max(MAX_TITLE_LENGTH, { message: "Title is too long" }),
   originalTitle: optionalText(MAX_TITLE_LENGTH),
   posterUrl: PosterUrlSchema,
+  note: NoteSchema,
   season: z
     .number()
     .min(1, { message: "Season must be at least 1" })
@@ -102,6 +111,10 @@ export const AnimeFormSchema = z.object({
     .refine((value) => !value || isHttpUrl(value), {
       message: POSTER_URL_MESSAGE,
     }),
+  note: z
+    .string()
+    .trim()
+    .max(MAX_NOTE_LENGTH, { message: `Note is too long (max ${MAX_NOTE_LENGTH} characters)` }),
   // Season is stored as a float (e.g. 2.5 for specials between seasons)
   season: formNumber("Season", 1, MAX_SEASON, { integer: false }),
   episode: formNumber("Watched episodes", 0, MAX_EPISODES),
@@ -126,6 +139,15 @@ export const ImportAnimeItemSchema = z.object({
   title: z.string().trim().min(1).max(MAX_TITLE_LENGTH),
   originalTitle: optionalText(MAX_TITLE_LENGTH).catch(null),
   posterUrl: PosterUrlSchema.catch(null),
+  // Left out (undefined) when the file has no note column, so an overwrite
+  // import keeps the notes already saved
+  note: z
+    .string()
+    .trim()
+    .max(MAX_NOTE_LENGTH)
+    .nullish()
+    .transform((value) => (value === undefined ? undefined : value || null))
+    .catch(undefined),
   season: z.number().min(1).max(MAX_SEASON).catch(1),
   episode: z.number().int().min(0).max(MAX_EPISODES).catch(0),
   episodes: z.number().int().min(0).max(MAX_EPISODES).catch(0),

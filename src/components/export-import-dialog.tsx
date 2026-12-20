@@ -109,6 +109,8 @@ const normalizeImportRows = (rows: RawRow[]): ImportAnimeInput[] => {
         title,
         originalTitle: toText(row.originalTitle),
         posterUrl: toText(row.posterUrl),
+        // undefined (no column in the file) keeps existing notes on overwrite
+        note: row.note === undefined ? undefined : toText(row.note),
         season: toNumber(row.season),
         episode: toNumber(row.episode),
         episodes: toNumber(row.episodes),

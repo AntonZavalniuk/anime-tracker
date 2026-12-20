@@ -514,6 +514,7 @@ export const AnimeProvider = ({
         episodes: input.episodes,
         status: input.status,
         posterUrl: input.posterUrl ?? null,
+        note: input.note,
       };
 
       await runActionTransition(async () => {
@@ -560,6 +561,7 @@ export const AnimeProvider = ({
         episodes: input.episodes,
         status: input.status,
         posterUrl: input.posterUrl ?? null,
+        note: input.note,
       };
 
       const prevItem = latest.current.items.find((i) => i.id === id);
@@ -661,6 +663,7 @@ export const AnimeProvider = ({
                 title: item.title,
                 originalTitle: item.originalTitle,
                 posterUrl: item.posterUrl,
+                note: item.note,
                 season: item.season,
                 episode: newEpisode,
                 episodes: item.episodes,

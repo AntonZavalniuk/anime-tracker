@@ -15,6 +15,7 @@ const row = {
   episodes: 28,
   status: "AIRING" as const,
   posterUrl: null,
+  note: "Great OST",
   // Database-only fields that must not reach the client
   userId: "user-1",
   createdAt: "2026-01-01",
@@ -31,6 +32,7 @@ describe("toFilterableAnime", () => {
       episodes: 28,
       status: "AIRING",
       posterUrl: null,
+      note: "Great OST",
     });
   });
 });
@@ -39,6 +41,7 @@ describe("toExportedAnime", () => {
   it("drops the id so the file can be imported into any account", () => {
     expect(toExportedAnime(row)).not.toHaveProperty("id");
     expect(toExportedAnime(row)).not.toHaveProperty("userId");
+    expect(toExportedAnime(row).note).toBe("Great OST");
   });
 });
 
