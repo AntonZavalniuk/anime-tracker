@@ -1,7 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, StickyNote, Trash2 } from "lucide-react";
 import type { AnimeGroup, FilterableAnime, StatusFilter } from "@/types/anime";
 import { AnimeSeasonPicker } from "@/components/anime-season-picker";
 import { useSelectedSeason } from "@/hooks/use-selected-season";
@@ -99,6 +99,15 @@ const AnimeGridCardComponent = ({
             title={item.originalTitle}
           >
             {item.originalTitle}
+          </p>
+        )}
+        {item.note && (
+          <p
+            className="flex items-center gap-1 text-[11px] text-amber-300 drop-shadow-xs"
+            title={item.note}
+          >
+            <StickyNote className="h-3 w-3 shrink-0" aria-hidden />
+            <span className="truncate italic">{item.note}</span>
           </p>
         )}
       </div>

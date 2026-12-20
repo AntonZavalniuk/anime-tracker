@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'8dfd14ed5145ad582c438db76954e36d37894c0bd3c55a3510c80986bd92d8ab'>;
+  StorageHashBase<'3cbea8c96d5991ca08ca5e67f8c28592d9fde7eaea1ebe1eb761bc1a753be5aa'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
@@ -238,6 +238,7 @@ export type FieldOutputTypes = {
       readonly episode: CodecTypes['pg/int4@1']['output'];
       readonly episodes: CodecTypes['pg/int4@1']['output'];
       readonly id: CodecTypes['pg/text@1']['output'];
+      readonly note: CodecTypes['pg/text@1']['output'] | null;
       readonly originalTitle: CodecTypes['pg/text@1']['output'] | null;
       readonly posterUrl: CodecTypes['pg/text@1']['output'] | null;
       readonly season: CodecTypes['pg/float8@1']['output'];
@@ -277,6 +278,7 @@ export type FieldInputTypes = {
       readonly episode: CodecTypes['pg/int4@1']['input'];
       readonly episodes: CodecTypes['pg/int4@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
+      readonly note: CodecTypes['pg/text@1']['input'] | null;
       readonly originalTitle: CodecTypes['pg/text@1']['input'] | null;
       readonly posterUrl: CodecTypes['pg/text@1']['input'] | null;
       readonly season: CodecTypes['pg/float8@1']['input'];
@@ -316,6 +318,7 @@ export type StorageColumnTypes = {
       readonly episode: CodecTypes['pg/int4@1']['output'];
       readonly episodes: CodecTypes['pg/int4@1']['output'];
       readonly id: CodecTypes['pg/text@1']['output'];
+      readonly note: CodecTypes['pg/text@1']['output'] | null;
       readonly originalTitle: CodecTypes['pg/text@1']['output'] | null;
       readonly posterUrl: CodecTypes['pg/text@1']['output'] | null;
       readonly season: CodecTypes['pg/float8@1']['output'];
@@ -355,6 +358,7 @@ export type StorageColumnInputTypes = {
       readonly episode: CodecTypes['pg/int4@1']['input'];
       readonly episodes: CodecTypes['pg/int4@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
+      readonly note: CodecTypes['pg/text@1']['input'] | null;
       readonly originalTitle: CodecTypes['pg/text@1']['input'] | null;
       readonly posterUrl: CodecTypes['pg/text@1']['input'] | null;
       readonly season: CodecTypes['pg/float8@1']['input'];
@@ -394,6 +398,7 @@ export namespace Models {
     episode: CodecTypes['pg/int4@1']['output'];
     episodes: CodecTypes['pg/int4@1']['output'];
     id: CodecTypes['pg/text@1']['output'];
+    note: CodecTypes['pg/text@1']['output'] | null;
     originalTitle: CodecTypes['pg/text@1']['output'] | null;
     posterUrl: CodecTypes['pg/text@1']['output'] | null;
     season: CodecTypes['pg/float8@1']['output'];
@@ -487,6 +492,12 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly note: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly originalTitle: {
@@ -810,6 +821,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly note: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly originalTitle: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -866,6 +881,7 @@ type ContractBase = Omit<
                 readonly episode: { readonly column: 'episode' };
                 readonly episodes: { readonly column: 'episodes' };
                 readonly id: { readonly column: 'id' };
+                readonly note: { readonly column: 'note' };
                 readonly originalTitle: { readonly column: 'originalTitle' };
                 readonly posterUrl: { readonly column: 'posterUrl' };
                 readonly season: { readonly column: 'season' };

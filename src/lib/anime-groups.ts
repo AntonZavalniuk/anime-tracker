@@ -115,7 +115,8 @@ const buildEntries = (rows: GroupableAnime[]): GroupEntry[] => {
 
 const matchesQuery = (row: FilterableAnime, query: string) =>
   row.title.toLowerCase().includes(query) ||
-  (row.originalTitle?.toLowerCase().includes(query) ?? false);
+  (row.originalTitle?.toLowerCase().includes(query) ?? false) ||
+  (row.note?.toLowerCase().includes(query) ?? false);
 
 /**
  * One page of the list, counted in anime (groups), not seasons. A group is

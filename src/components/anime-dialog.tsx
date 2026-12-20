@@ -16,6 +16,7 @@ import {
   Film,
   Search,
   PenLine,
+  StickyNote,
   Image as ImageIcon,
 } from "lucide-react";
 import { AppDialog } from "@/components/ui/dialog";
@@ -35,6 +36,7 @@ import { toRealPosterUrl } from "@/lib/poster";
 import { ANIME_STATUS_OPTIONS } from "@/constants/anime";
 import {
   AnimeFormSchema,
+  MAX_NOTE_LENGTH,
   type AnimeFormValues,
 } from "@/validation-schemas/anime";
 
@@ -64,6 +66,7 @@ const toFormValues = (anime?: FilterableAnime | null): AnimeFormValues => ({
   originalTitle: anime?.originalTitle ?? "",
   // A saved Shikimori "no image" placeholder is shown as an empty field
   posterUrl: toRealPosterUrl(anime?.posterUrl) ?? "",
+  note: anime?.note ?? "",
   season: anime?.season || 1,
   episode: anime?.episode || 0,
   episodes: anime?.episodes ?? 12,
@@ -74,6 +77,7 @@ const toInput = (values: AnimeFormValues): UpdateAnimeInput => ({
   title: values.title,
   originalTitle: values.originalTitle || null,
   posterUrl: values.posterUrl || null,
+  note: values.note || null,
   season: values.season,
   episode: values.episode,
   episodes: values.episodes,
@@ -102,9 +106,9 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
   const [showShikimoriSearch, setShowShikimoriSearch] = useState(!isEditing);
   const [isFindingPoster, setIsFindingPoster] = useState(false);
 
-  const [title, posterUrl, status] = useWatch({
+  const [title, posterUrl, status, note] = useWatch({
     control,
-    name: ["title", "posterUrl", "status"],
+    name: ["title", "posterUrl", "status", "note"],
   });
 
   const setField = <K extends FieldPath<AnimeFormValues>>(
@@ -379,6 +383,36 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
           value={status}
           onChange={(value) => setField("status", value)}
         />
+      </div>
+
+      {/* Note */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between">
+          <label
+            htmlFor="anime-note"
+            className={cn(LABEL_CLASS, "flex items-center gap-1.5")}
+          >
+            <StickyNote className="h-3.5 w-3.5" />
+            Note
+          </label>
+          <span
+            className={cn(
+              "text-[11px] tabular-nums text-muted-foreground",
+              note.length > MAX_NOTE_LENGTH && "font-medium text-destructive",
+            )}
+          >
+            {note.length}/{MAX_NOTE_LENGTH}
+          </span>
+        </div>
+        <textarea
+          id="anime-note"
+          rows={2}
+          placeholder="e.g. watch with subs, great OST, continue from the manga"
+          aria-invalid={Boolean(errors.note)}
+          className={cn(INPUT_CLASS, "resize-none")}
+          {...register("note")}
+        />
+        <FieldError message={errors.note?.message} />
       </div>
 
       {/* Footer Buttons */}

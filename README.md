@@ -39,6 +39,8 @@ It's a full-stack watchlist for people who treat anime like a spreadsheet proble
 - 🔗 **Filters that live in the URL** — status, search and sort (`?status=COMPLETED&q=frieren&sort=updated`) survive reloads, work with back/forward and can be shared as a link.
 - ↕️ **Sorting** — alphabetical, or recently updated first (the show you just watched jumps to the top).
 - 📊 **Table & grid views** — spreadsheet-brain mode or poster-wall mode, your choice.
+- 📝 **Short notes** — jot down what to remember about a show ("great OST", "continue from the manga"); the note is shown under the title and is searchable.
+- 📲 **Installable (PWA)** — add AniTracker to your phone's home screen and open it like an app.
 - 🖼️ **Poster sync** — one button finds official Shikimori posters for everything in your list that doesn't have one yet.
 - 📦 **Export / import** — back up your list as JSON, CSV or Excel and bring it back (duplicates are skipped or overwritten, your call).
 - 🔐 **Real auth** — bcrypt-hashed passwords, signed sessions, every list strictly private to its owner.

@@ -205,6 +205,11 @@ export const importAnimeList = async (
     );
 
     type ImportPayload = z.output<typeof ImportAnimeItemSchema>;
+    // `note` stays out of the write when the file has none (keeps saved notes)
+    const withoutUndefined = (payload: ImportPayload) =>
+      Object.fromEntries(
+        Object.entries(payload).filter(([, value]) => value !== undefined),
+      ) as ImportPayload;
     const toCreate = new Map<string, ImportPayload>();
     const toUpdate = new Map<string, ImportPayload>(); // keyed by anime id
     let skippedCount = 0;
@@ -237,7 +242,7 @@ export const importAnimeList = async (
     const createdCount = await db.transaction(async (tx) => {
       for (const [id, payload] of toUpdate) {
         await tx.orm.public.Anime.where({ id, userId }).update({
-          ...payload,
+          ...withoutUndefined(payload),
           updatedAt: now,
         });
       }
@@ -246,7 +251,7 @@ export const importAnimeList = async (
 
       return tx.orm.public.Anime.createAndCount(
         [...toCreate.values()].map((payload) => ({
-          ...payload,
+          ...withoutUndefined(payload),
           id: createId(),
           userId,
           updatedAt: now,

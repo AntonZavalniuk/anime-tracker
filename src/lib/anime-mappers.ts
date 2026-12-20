@@ -15,6 +15,7 @@ export const toFilterableAnime = (row: FilterableAnime): FilterableAnime => ({
   episodes: row.episodes,
   status: row.status,
   posterUrl: row.posterUrl,
+  note: row.note,
 });
 
 /** Moves the anime with `id` to the start of the list (no-op if absent). */
@@ -59,6 +60,7 @@ export const toExportedAnime = (
   title: row.title,
   originalTitle: row.originalTitle,
   posterUrl: row.posterUrl,
+  note: row.note,
   season: row.season,
   episode: row.episode,
   episodes: row.episodes,

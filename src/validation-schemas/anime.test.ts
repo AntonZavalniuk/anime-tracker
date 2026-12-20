@@ -15,6 +15,7 @@ const validInput = {
   title: "  Frieren  ",
   originalTitle: "  ",
   posterUrl: "https://shikimori.io/system/animes/original/52991.jpg",
+  note: "  rewatch later  ",
   season: 1,
   episode: 3,
   episodes: 28,
@@ -59,6 +60,15 @@ describe("AnimeInputSchema", () => {
     });
     expect(parsed.season).toBe(2.5);
     expect(parsed.episode).toBe(30);
+  });
+
+  it("trims the note, turns an empty one into null and caps its length", () => {
+    expect(AnimeInputSchema.parse(validInput).note).toBe("rewatch later");
+    expect(AnimeInputSchema.parse({ ...validInput, note: "   " }).note).toBeNull();
+    expect(AnimeInputSchema.parse({ ...validInput, note: undefined }).note).toBeNull();
+    expect(
+      AnimeInputSchema.safeParse({ ...validInput, note: "x".repeat(501) }).success,
+    ).toBe(false);
   });
 
   it("requires a non-empty title", () => {
@@ -116,6 +126,12 @@ describe("ImportAnimeItemSchema", () => {
       episodes: 0,
       status: "AIRING",
     });
+  });
+
+  it("keeps the note undefined when the file has none, null when it is empty", () => {
+    expect(ImportAnimeItemSchema.parse({ title: "A" }).note).toBeUndefined();
+    expect(ImportAnimeItemSchema.parse({ title: "A", note: "" }).note).toBeNull();
+    expect(ImportAnimeItemSchema.parse({ title: "A", note: " hi " }).note).toBe("hi");
   });
 
   it("rejects rows without a title", () => {

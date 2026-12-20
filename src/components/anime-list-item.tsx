@@ -1,7 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, StickyNote, Trash2 } from "lucide-react";
 import type { AnimeGroup, FilterableAnime, StatusFilter } from "@/types/anime";
 import { AnimeSeasonPicker } from "@/components/anime-season-picker";
 import { useSelectedSeason } from "@/hooks/use-selected-season";
@@ -74,6 +74,16 @@ const AnimeListItemComponent = ({
             title={item.originalTitle}
           >
             {item.originalTitle}
+          </p>
+        )}
+
+        {item.note && (
+          <p
+            className="flex items-center gap-1 text-xs text-amber-600/90 dark:text-amber-400/90"
+            title={item.note}
+          >
+            <StickyNote className="h-3 w-3 shrink-0" aria-hidden />
+            <span className="truncate italic">{item.note}</span>
           </p>
         )}
       </div>

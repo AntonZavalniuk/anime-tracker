@@ -23,6 +23,7 @@ const a = (
   episodes: 12,
   status,
   posterUrl: null,
+  note: null,
   updatedAt,
 });
 
@@ -78,6 +79,17 @@ describe("selectGroupPage", () => {
   it("searches case-insensitively in any season", () => {
     const page = selectGroupPage(rows, { ...base, query: "titan" });
     expect(ids(page.rows)).toEqual(["1", "2", "3"]);
+  });
+});
+
+describe("search in notes", () => {
+  it("also matches the note of a season", () => {
+    const withNote = [
+      ...rows,
+      { ...a("6", "Frieren", 1, "AIRING"), note: "Great OST by Evan Call" },
+    ];
+    const page = selectGroupPage(withNote, { ...base, query: "evan call" });
+    expect(ids(page.rows)).toEqual(["6"]);
   });
 });
 

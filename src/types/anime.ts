@@ -20,6 +20,8 @@ export type FilterableAnime = {
   episodes: number;
   status: AnimeStatus;
   posterUrl: string | null;
+  /** Personal short note (what to remember about the show) */
+  note: string | null;
 };
 
 /** All seasons of one anime (same title), seasons ascending */
@@ -50,6 +52,8 @@ export type UpdateAnimeInput = {
   title: string;
   originalTitle: string | null;
   posterUrl?: string | null;
+  /** Always sent, so an update can't wipe the note by leaving it out */
+  note: string | null;
   season: number;
   episode: number;
   episodes: number;
@@ -60,6 +64,7 @@ export type ImportAnimeInput = {
   title: string;
   originalTitle?: string | null;
   posterUrl?: string | null;
+  note?: string | null;
   season?: number;
   episode?: number;
   episodes?: number;
