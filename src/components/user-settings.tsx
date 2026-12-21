@@ -101,7 +101,7 @@ export const UserSettings = ({ user }: UserSettingsProps) => {
         <div className="rounded-2xl border border-border/50 bg-card/40 p-6 shadow-xl shadow-black/5 backdrop-blur-xl">
           <div className="mb-5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500/10 ring-1 ring-indigo-500/20">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/10 ring-1 ring-indigo-500/20">
                 <User className="h-4 w-4 text-indigo-500" />
               </div>
               <div>
@@ -159,7 +159,7 @@ export const UserSettings = ({ user }: UserSettingsProps) => {
         {/* ── Password ── */}
         <div className="rounded-2xl border border-border/50 bg-card/40 p-6 shadow-xl shadow-black/5 backdrop-blur-xl">
           <div className="mb-5 flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/10 ring-1 ring-purple-500/20">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-purple-500/10 ring-1 ring-purple-500/20">
               <Lock className="h-4 w-4 text-purple-500" />
             </div>
             <div>
@@ -242,7 +242,7 @@ export const UserSettings = ({ user }: UserSettingsProps) => {
         {/* ── Sessions ── */}
         <div className="rounded-2xl border border-border/50 bg-card/40 p-6 shadow-xl shadow-black/5 backdrop-blur-xl">
           <div className="mb-5 flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/10 ring-1 ring-sky-500/20">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 ring-1 ring-sky-500/20">
               <LogOut className="h-4 w-4 text-sky-500" />
             </div>
             <div>
@@ -286,7 +286,7 @@ export const UserSettings = ({ user }: UserSettingsProps) => {
         {/* ── Danger zone ── */}
         <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-6 shadow-xl shadow-black/5 backdrop-blur-xl">
           <div className="mb-5 flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-destructive/10 ring-1 ring-destructive/20">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-destructive/10 ring-1 ring-destructive/20">
               <Trash2 className="h-4 w-4 text-destructive" />
             </div>
             <div>
