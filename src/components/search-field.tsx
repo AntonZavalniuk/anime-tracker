@@ -44,7 +44,7 @@ export const SearchField = ({ value, onChange }: SearchFieldProps) => {
         placeholder="Search by title or original title..."
         aria-label="Search anime"
         aria-keyshortcuts={isMac ? "Meta+K /" : "Control+K /"}
-        className="h-12 w-full rounded-xl border-border/70 bg-card/60 pl-10 pr-20 text-sm shadow-sm backdrop-blur-md transition-all focus:border-indigo-500/80 focus:bg-background focus:ring-4 focus:ring-indigo-500/15"
+        className="h-12 w-full rounded-xl border-border/70 bg-card/60 pl-10 pr-20 text-base sm:text-sm shadow-sm backdrop-blur-md transition-all focus:border-indigo-500/80 focus:bg-background focus:ring-4 focus:ring-indigo-500/15"
       />
       <div className="absolute inset-y-0 right-0 flex items-center pr-3 gap-1">
         {value ? (

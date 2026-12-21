@@ -82,7 +82,7 @@ export const ShikimoriSearchCombobox = ({
         <Combobox.Input
           autoFocus={autoFocus}
           placeholder={placeholder}
-          className="w-full rounded-xl border border-border/60 bg-background/50 py-2 pr-3.5 pl-9 text-sm text-foreground transition-all outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+          className="w-full rounded-xl border border-border/60 bg-background/50 py-2 pr-3.5 pl-9 text-base sm:text-sm text-foreground transition-all outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
         />
         {isLoading && (
           <Loader2 className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
