@@ -4,7 +4,7 @@ import { ANIME_STATUS_CONFIG } from "@/constants/anime";
 
 type AnimeStatusBadgeProps = {
   status: AnimeStatus;
-  variant?: "badge" | "card";
+  variant?: "badge" | "card" | "dot";
   className?: string;
 };
 
@@ -14,6 +14,25 @@ export const AnimeStatusBadge = ({
   className,
 }: AnimeStatusBadgeProps) => {
   const config = ANIME_STATUS_CONFIG[status] ?? ANIME_STATUS_CONFIG.AIRING;
+
+  if (variant === "dot") {
+    return (
+      <span
+        className={cn(
+          "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground",
+          className,
+        )}
+      >
+        <span
+          className={cn(
+            "inline-block h-2 w-2 rounded-full shrink-0",
+            config.dotClass,
+          )}
+        />
+        <span>{config.label}</span>
+      </span>
+    );
+  }
 
   if (variant === "card") {
     return (

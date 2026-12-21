@@ -10,6 +10,7 @@ import { AnimePoster } from "@/components/anime-poster";
 import { PosterPlaceholder } from "@/components/poster-placeholder";
 import { AnimeStatusBadge } from "@/components/anime-status-badge";
 import { AnimeEpisodeStepper } from "@/components/anime-episode-stepper";
+import { AnimeRowMenu } from "@/components/anime-row-menu";
 
 type AnimeListItemProps = {
   group: AnimeGroup;
@@ -36,11 +37,11 @@ const AnimeListItemComponent = ({
   );
 
   return (
-  <li className="animate-scroll-entry flex items-center justify-between gap-3 sm:gap-6 py-3 px-2 sm:px-3 rounded-xl transition-colors hover:bg-accent/40">
+  <li className="animate-scroll-entry flex items-start sm:items-center justify-between gap-3 sm:gap-6 py-3 px-2 sm:px-3 rounded-xl transition-colors hover:bg-accent/40">
     {/* Title, Original Title, Season Badge */}
-    <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+    <div className="flex min-w-0 flex-1 items-start sm:items-center gap-3">
       {showPosterInTableRow && (
-        <div className="h-10.5 w-7.5 shrink-0 overflow-hidden rounded-md bg-muted/60">
+        <div className="h-17 w-12 sm:h-10.5 sm:w-7.5 shrink-0 overflow-hidden rounded-md bg-muted/60">
           {posterUrl ? (
             <AnimePoster
               src={posterUrl}
@@ -53,10 +54,10 @@ const AnimeListItemComponent = ({
           )}
         </div>
       )}
-      <div className="min-w-0 max-w-65 flex-1 space-y-0.5 sm:max-w-sm">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="min-w-0 flex-1 space-y-0.5 sm:max-w-sm">
+        <div className="flex items-start sm:items-center gap-2 min-w-0">
           <p
-            className="truncate text-sm font-semibold text-foreground"
+            className="min-w-0 line-clamp-2 sm:truncate text-sm font-semibold leading-snug text-foreground"
             title={item.title}
           >
             {item.title}
@@ -65,6 +66,12 @@ const AnimeListItemComponent = ({
             seasons={group.seasons}
             selectedId={item.id}
             onSelect={select}
+          />
+          <AnimeRowMenu
+            title={item.title}
+            onEdit={() => onEdit(item)}
+            onDelete={() => onDelete(item)}
+            className="-mt-1.5 ml-auto sm:hidden"
           />
         </div>
 
@@ -86,11 +93,24 @@ const AnimeListItemComponent = ({
             <span className="truncate italic">{item.note}</span>
           </p>
         )}
+
+        {/* Phone: status + stepper under the title, bar full width */}
+        <div className="pt-2 sm:hidden">
+          <AnimeEpisodeStepper
+            layout="inline"
+            animeId={item.id}
+            animeTitle={item.title}
+            episode={item.episode}
+            episodes={item.episodes}
+            onEpisodeChange={(newEp) => onEpisodeChange(item.id, newEp)}
+            leading={<AnimeStatusBadge variant="dot" status={item.status} />}
+          />
+        </div>
       </div>
     </div>
 
-    {/* Stepper, Status Badge, Action Buttons */}
-    <div className="flex shrink-0 items-center gap-3 sm:gap-5">
+    {/* Desktop: Stepper, Status Badge, Action Buttons */}
+    <div className="hidden shrink-0 items-center gap-5 sm:flex">
       <AnimeEpisodeStepper
         animeId={item.id}
         animeTitle={item.title}
