@@ -59,7 +59,7 @@ export const FilterControls = () => {
   const [isTableSettingsOpen, setIsTableSettingsOpen] = useState(false);
 
   return (
-    <div className="space-y-4 rounded-2xl border border-border/60 bg-card/40 p-4 sm:p-5 backdrop-blur-xl shadow-lg transition-all">
+    <div className="space-y-3 sm:space-y-4 rounded-2xl border border-border/60 bg-card/40 p-4 sm:p-5 backdrop-blur-xl shadow-lg transition-all">
       {/* Search Input across the full row */}
       <div className="w-full">
         <DebouncedSearchField />
