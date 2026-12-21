@@ -32,6 +32,7 @@ import { toast } from "@/lib/toast";
 import { unwrapActionResult } from "@/lib/action-result";
 import { getErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { shouldAutoFocus } from "@/lib/focus";
 import { toRealPosterUrl } from "@/lib/poster";
 import { ANIME_STATUS_OPTIONS } from "@/constants/anime";
 import {
@@ -52,7 +53,7 @@ type AnimeDialogFormProps = {
 };
 
 const INPUT_CLASS =
-  "w-full rounded-xl border border-border/60 bg-background/50 px-3.5 py-2 text-sm text-foreground transition-all outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 aria-invalid:border-destructive/60";
+  "w-full rounded-xl border border-border/60 bg-background/50 px-3.5 py-2 text-base sm:text-sm text-foreground transition-all outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 aria-invalid:border-destructive/60";
 
 const LABEL_CLASS = "text-xs font-medium text-muted-foreground";
 
@@ -217,7 +218,7 @@ const AnimeDialogForm = ({ anime, onClose }: AnimeDialogFormProps) => {
         </div>
         {showShikimoriSearch ? (
           <ShikimoriSearchCombobox
-            autoFocus
+            autoFocus={shouldAutoFocus()}
             placeholder="e.g. Attack on Titan"
             onSelect={handleShikimoriSelect}
           />

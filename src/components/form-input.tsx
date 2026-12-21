@@ -34,7 +34,7 @@ export const FormInput = ({
           id={id}
           type={isPassword && visible ? "text" : type}
           className={cn(
-            "w-full rounded-xl border border-border/60 bg-background/60 py-2.5 pl-10 text-sm transition-all placeholder:text-muted-foreground/50 focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/50 focus:outline-none",
+            "w-full rounded-xl border border-border/60 bg-background/60 py-2.5 pl-10 text-base sm:text-sm transition-all placeholder:text-muted-foreground/50 focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/50 focus:outline-none",
             isPassword ? "pr-10" : "pr-4",
             className,
           )}
