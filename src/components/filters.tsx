@@ -234,7 +234,7 @@ export const Filters = ({
           type="button"
           onClick={onOpenAdd}
           title="Add anime"
-          className="col-span-2 h-9 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-full border border-indigo-500/40 bg-indigo-500/10 px-4 text-xs font-semibold text-indigo-600 dark:text-indigo-400 shadow-xs transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 sm:order-last sm:border-transparent sm:bg-linear-to-r sm:from-indigo-600 sm:via-purple-600 sm:to-indigo-600 sm:text-white sm:shadow-md sm:shadow-indigo-500/20 sm:hover:shadow-indigo-500/35 sm:hover:scale-102"
+          className="col-span-2 h-9 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-full border border-indigo-500/40 bg-indigo-500/10 px-4 text-xs font-semibold text-indigo-600 dark:text-indigo-400 shadow-xs transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 sm:order-last sm:border-transparent sm:bg-linear-to-r sm:from-indigo-600 sm:via-purple-600 sm:to-indigo-600 sm:text-white sm:dark:text-white sm:shadow-md sm:shadow-indigo-500/20 sm:hover:shadow-indigo-500/35 sm:hover:scale-102"
         >
           <Plus className="h-3.5 w-3.5 stroke-[2.5] shrink-0" />
           <span className="truncate">Add anime</span>

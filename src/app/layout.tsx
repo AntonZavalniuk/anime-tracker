@@ -18,7 +18,6 @@ export const metadata: Metadata = {
   description: "Track and organize the anime you're watching.",
   icons: {
     icon: "./logo.svg",
-    apple: "/icons/apple-touch-icon.png",
   },
   appleWebApp: {
     capable: true,
