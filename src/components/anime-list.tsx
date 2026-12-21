@@ -27,7 +27,7 @@ export const AnimeList = ({
   const groups = useMemo(() => groupAnimeBySeries(animeList), [animeList]);
 
   return (
-    <div className="rounded-2xl border border-border/60 bg-card/40 p-3 sm:p-5 backdrop-blur-xl shadow-lg transition-all">
+    <div className="rounded-2xl border border-border/60 bg-card/40 p-2 sm:p-5 backdrop-blur-xl shadow-lg transition-all">
       <ul className="divide-y divide-border/60">
         {groups.map((group) => (
           <AnimeListItem

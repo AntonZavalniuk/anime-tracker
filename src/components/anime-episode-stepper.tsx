@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Check, Loader2, Minus, Plus } from "lucide-react";
 import { useEpisodeSaveStatus } from "@/context/anime-context";
 import { cn } from "@/lib/utils";
@@ -9,13 +10,22 @@ import { cn } from "@/lib/utils";
  * (check mark, briefly). Subscribes per anime, so only this element
  * re-renders when the status changes.
  */
-const EpisodeSaveIndicator = ({ animeId }: { animeId: string }) => {
+const EpisodeSaveIndicator = ({
+  animeId,
+  className,
+}: {
+  animeId: string;
+  className?: string;
+}) => {
   const status = useEpisodeSaveStatus(animeId);
 
   return (
     <span
       role="status"
-      className="pointer-events-none absolute top-1/2 left-full ml-1 flex h-3 w-3 -translate-y-1/2 items-center justify-center"
+      className={cn(
+        "pointer-events-none flex h-3 w-3 items-center justify-center",
+        className,
+      )}
     >
       {status === "pending" && (
         <Loader2
@@ -36,6 +46,9 @@ const EpisodeSaveIndicator = ({ animeId }: { animeId: string }) => {
   );
 };
 
+const BUTTON_CLASS =
+  "flex items-center justify-center rounded-md border border-border/60 bg-background/60 text-muted-foreground transition-all hover:border-border hover:bg-accent hover:text-foreground active:scale-95 cursor-pointer";
+
 type AnimeEpisodeStepperProps = {
   animeId: string;
   /** Used in button labels so screen readers know which anime they change */
@@ -45,6 +58,12 @@ type AnimeEpisodeStepperProps = {
   onEpisodeChange: (newEpisode: number) => void;
   className?: string;
   compact?: boolean;
+  /**
+   * "stacked": centred controls with a short bar below (desktop, grid).
+   * "inline": full-width, bar stretches, `leading` sits left of the controls.
+   */
+  layout?: "stacked" | "inline";
+  leading?: ReactNode;
 };
 
 export const AnimeEpisodeStepper = ({
@@ -55,7 +74,10 @@ export const AnimeEpisodeStepper = ({
   onEpisodeChange,
   className,
   compact = false,
+  layout = "stacked",
+  leading,
 }: AnimeEpisodeStepperProps) => {
+  const inline = layout === "inline";
   const hasLimit = episodes > 0;
   const progressPercent = hasLimit
     ? Math.min(100, Math.max(0, Math.round((episode / episodes) * 100)))
@@ -80,16 +102,33 @@ export const AnimeEpisodeStepper = ({
 
   return (
     <div
-      className={cn("flex flex-col items-center gap-1.5 shrink-0", className)}
+      className={cn(
+        "flex flex-col gap-1.5",
+        inline ? "w-full gap-2" : "items-center shrink-0",
+        className,
+      )}
     >
-      <div className="flex items-center gap-2 text-xs">
+      <div
+        className={cn(
+          "flex items-center gap-2 text-xs",
+          inline && "justify-between",
+        )}
+      >
+        {inline && (
+          <div className="flex min-w-0 items-center gap-2">
+            {leading}
+            <EpisodeSaveIndicator animeId={animeId} className="shrink-0" />
+          </div>
+        )}
+        <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={handleDecrement}
           disabled={!canDecrement}
           aria-label={`Previous episode of ${animeTitle}`}
           className={cn(
-            "flex h-6 w-6 items-center justify-center rounded-md border border-border/60 bg-background/60 text-muted-foreground transition-all hover:border-border hover:bg-accent hover:text-foreground active:scale-95 cursor-pointer",
+            BUTTON_CLASS,
+            inline ? "h-8 w-8" : "h-6 w-6",
             !canDecrement &&
               "pointer-events-none opacity-30 hover:border-border/60 hover:bg-background/60 hover:text-muted-foreground",
           )}
@@ -111,30 +150,44 @@ export const AnimeEpisodeStepper = ({
           disabled={!canIncrement}
           aria-label={`Next episode of ${animeTitle}`}
           className={cn(
-            "flex h-6 w-6 items-center justify-center rounded-md border border-border/60 bg-background/60 text-muted-foreground transition-all hover:border-border hover:bg-accent hover:text-foreground active:scale-95 cursor-pointer",
+            BUTTON_CLASS,
+            inline ? "h-8 w-8" : "h-6 w-6",
             !canIncrement &&
               "pointer-events-none opacity-30 hover:border-border/60 hover:bg-background/60 hover:text-muted-foreground",
           )}
         >
           <Plus className="h-3 w-3" />
         </button>
+        </div>
       </div>
 
-      {/* Progress bar + save indicator (absolutely positioned: no layout shift) */}
-      <div className="relative">
-        <div
-          className={cn(
-            "h-1.5 w-24 sm:w-28 overflow-hidden rounded-full bg-border/80 dark:bg-muted/80 shadow-inner",
-            compact && "w-20",
-          )}
-        >
+      {/* Progress bar + save indicator (reserved slot / absolute: no layout shift) */}
+      {inline ? (
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-border/80 dark:bg-muted/80 shadow-inner">
           <div
             className="h-full rounded-full bg-emerald-500 transition-all duration-300"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
-        <EpisodeSaveIndicator animeId={animeId} />
-      </div>
+      ) : (
+        <div className="relative">
+          <div
+            className={cn(
+              "h-1.5 w-24 sm:w-28 overflow-hidden rounded-full bg-border/80 dark:bg-muted/80 shadow-inner",
+              compact && "w-20",
+            )}
+          >
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+          <EpisodeSaveIndicator
+            animeId={animeId}
+            className="absolute top-1/2 left-full ml-1 -translate-y-1/2"
+          />
+        </div>
+      )}
     </div>
   );
 };
