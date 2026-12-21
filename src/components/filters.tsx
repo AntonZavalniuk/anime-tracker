@@ -113,7 +113,7 @@ const SortSelect = ({
     <label
       className={cn(
         "relative h-9 shrink-0 items-center gap-1.5 rounded-full border border-border/60 bg-background/50 text-xs font-medium text-foreground shadow-xs transition-all hover:border-border focus-within:ring-2 focus-within:ring-indigo-500/50",
-        compact ? "gap-1 px-3" : "px-3.5",
+        compact ? "gap-1 px-2.5" : "px-3.5",
         className,
       )}
     >
@@ -159,11 +159,11 @@ export const Filters = ({
   return (
     <div className="flex flex-col gap-2.5 sm:gap-3.5 lg:flex-row lg:items-center lg:justify-between">
       {/* Status tabs; on phones sort + view switcher sit at the right end */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-1.5 sm:gap-2">
         <div
           role="group"
           aria-label="Filter by status"
-          className="flex min-w-0 items-center gap-2 overflow-x-auto scrollbar-none"
+          className="flex min-w-0 items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-none"
         >
           {STATUS_FILTER_TABS.map((tab) => (
             <button
@@ -172,13 +172,13 @@ export const Filters = ({
               onClick={() => onStatusChange(tab.value)}
               aria-pressed={status === tab.value}
               className={cn(
-                "h-9 shrink-0 inline-flex items-center rounded-full border border-border/60 px-3.5 text-xs font-medium text-muted-foreground transition-all hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50",
+                "h-9 shrink-0 inline-flex items-center rounded-full border border-border/60 px-3 sm:px-3.5 text-xs font-medium text-muted-foreground transition-all hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50",
                 status === tab.value &&
                   "border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-semibold shadow-xs",
               )}
             >
               {tab.label}
-              <span className="ml-1.5 text-muted-foreground/70">
+              <span className="ml-1 sm:ml-1.5 text-muted-foreground/70">
                 {statusCounts[tab.value]}
               </span>
             </button>
